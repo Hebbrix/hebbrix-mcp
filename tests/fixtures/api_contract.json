@@ -1,0 +1,862 @@
+{
+ "api_version": "1.4.69",
+ "note": "The operations hebbrix-mcp calls, derived from the API's OpenAPI document by gen_contract.py; regenerate when the API changes.",
+ "operations": [
+  {
+   "body": {
+    "closed": false,
+    "fields": [
+     "email"
+    ],
+    "required": [
+     "email"
+    ]
+   },
+   "method": "POST",
+   "path": "/v1/agent-signup/claim",
+   "query": []
+  },
+  {
+   "body": {
+    "closed": false,
+    "fields": [
+     "code"
+    ],
+    "required": [
+     "code"
+    ]
+   },
+   "method": "POST",
+   "path": "/v1/agent-signup/claim/verify",
+   "query": []
+  },
+  {
+   "method": "GET",
+   "path": "/v1/agent-signup/whoami",
+   "query": []
+  },
+  {
+   "method": "GET",
+   "path": "/v1/collections",
+   "query": [
+    "cursor",
+    "limit",
+    "name",
+    "name_prefix",
+    "offset"
+   ]
+  },
+  {
+   "method": "GET",
+   "path": "/v1/collections/default",
+   "query": [
+    "app_id",
+    "namespace"
+   ]
+  },
+  {
+   "method": "GET",
+   "path": "/v1/confidence",
+   "query": [
+    "action_key",
+    "collection_id",
+    "context",
+    "end_user_id",
+    "enduser_id",
+    "policy_key",
+    "query",
+    "user_id"
+   ]
+  },
+  {
+   "body": {
+    "closed": true,
+    "fields": [
+     "agent_confidence",
+     "agent_id",
+     "collection_id",
+     "context",
+     "correction_id",
+     "decision_type",
+     "description",
+     "extra_metadata",
+     "memory_count_at_decision",
+     "memory_id",
+     "memory_ids",
+     "outcome",
+     "reward",
+     "user_id",
+     "user_satisfied",
+     "was_corrected"
+    ],
+    "required": [
+     "description"
+    ]
+   },
+   "method": "POST",
+   "path": "/v1/decisions",
+   "query": []
+  },
+  {
+   "body": {
+    "closed": false,
+    "fields": [
+     "comment",
+     "is_relevant",
+     "memory_id",
+     "query"
+    ],
+    "required": [
+     "is_relevant",
+     "memory_id",
+     "query"
+    ]
+   },
+   "method": "POST",
+   "path": "/v1/feedback/relevance",
+   "query": []
+  },
+  {
+   "method": "GET",
+   "path": "/v1/knowledge-graph/contradictions",
+   "query": [
+    "agent_id",
+    "collection_id",
+    "end_user_id",
+    "enduser_id",
+    "memory_id",
+    "run_id",
+    "user_id"
+   ]
+  },
+  {
+   "method": "GET",
+   "path": "/v1/knowledge-graph/entities",
+   "query": [
+    "collection_id",
+    "end_user_id",
+    "enduser_id",
+    "entity_type",
+    "limit",
+    "user_id"
+   ]
+  },
+  {
+   "body": {
+    "closed": false,
+    "fields": [
+     "collection_id",
+     "depth",
+     "end_user_id",
+     "enduser_id",
+     "entity",
+     "limit",
+     "query",
+     "recorded_at",
+     "relation_type",
+     "timestamp",
+     "user_id"
+    ],
+    "required": []
+   },
+   "method": "POST",
+   "path": "/v1/knowledge-graph/query",
+   "query": [
+    "agent_id",
+    "collection_id",
+    "end_user_id",
+    "enduser_id",
+    "run_id",
+    "user_id"
+   ]
+  },
+  {
+   "method": "GET",
+   "path": "/v1/knowledge-graph/relationships/{memory_id}",
+   "query": [
+    "agent_id",
+    "collection_id",
+    "end_user_id",
+    "enduser_id",
+    "run_id",
+    "user_id"
+   ]
+  },
+  {
+   "method": "GET",
+   "path": "/v1/knowledge-graph/status/{memory_id}",
+   "query": [
+    "agent_id",
+    "collection_id",
+    "end_user_id",
+    "enduser_id",
+    "run_id",
+    "user_id"
+   ]
+  },
+  {
+   "method": "GET",
+   "path": "/v1/knowledge-graph/timeline/{entity_name}",
+   "query": [
+    "agent_id",
+    "collection_id",
+    "end_user_id",
+    "enduser_id",
+    "include_mentions",
+    "run_id",
+    "user_id"
+   ]
+  },
+  {
+   "body": {
+    "closed": true,
+    "fields": [
+     "action_probability",
+     "agent_id",
+     "allow_unconfigured",
+     "baseline_action_key",
+     "behavior_probabilities",
+     "candidates",
+     "chosen_action_key",
+     "collection_id",
+     "context",
+     "decision_type",
+     "episode_id",
+     "evidence_manifest",
+     "expected_outcome",
+     "exploration_rate",
+     "idempotency_key",
+     "mask_undetermined",
+     "metadata",
+     "mode",
+     "observation_window_seconds",
+     "policy_key",
+     "prior_action",
+     "prior_strength",
+     "proof_context_token",
+     "respect_rules_and_corrections",
+     "trace_id",
+     "user_id"
+    ],
+    "nested": {
+     "evidence_manifest": {
+      "closed": true,
+      "fields": [
+       "model",
+       "outcome_policy",
+       "prompt",
+       "references",
+       "schema_version",
+       "tools"
+      ],
+      "required": []
+     },
+     "expected_outcome": {
+      "closed": true,
+      "fields": [
+       "interval",
+       "reward",
+       "success_probability"
+      ],
+      "required": []
+     }
+    },
+    "required": [
+     "candidates",
+     "policy_key"
+    ]
+   },
+   "method": "POST",
+   "path": "/v1/learning/decisions",
+   "query": []
+  },
+  {
+   "body": {
+    "closed": true,
+    "fields": [
+     "executed_action_key",
+     "expected_outcome_revision",
+     "idempotency_key",
+     "note",
+     "observations",
+     "override_reason",
+     "reward",
+     "success"
+    ],
+    "required": []
+   },
+   "method": "POST",
+   "path": "/v1/learning/decisions/{decision_id}/outcomes",
+   "query": []
+  },
+  {
+   "method": "GET",
+   "path": "/v1/learning/policies/{policy_key}/advice",
+   "query": [
+    "agent_id",
+    "collection_id",
+    "context",
+    "max_pilot_decisions",
+    "remaining_decisions",
+    "user_id",
+    "view"
+   ]
+  },
+  {
+   "method": "GET",
+   "path": "/v1/learning/policies/{policy_key}/configuration",
+   "query": [
+    "agent_id",
+    "collection_id",
+    "user_id"
+   ]
+  },
+  {
+   "body": {
+    "closed": true,
+    "fields": [
+     "agent_id",
+     "collection_id",
+     "configuration",
+     "expected_revision",
+     "user_id"
+    ],
+    "nested": {
+     "configuration": {
+      "closed": true,
+      "fields": [
+       "actions",
+       "change_response",
+       "contextual_model",
+       "evaluation_logging",
+       "half_life_days",
+       "horizon",
+       "learner",
+       "minimum_exploration",
+       "partial_pool_strength",
+       "pooling_mode",
+       "proposal_mode",
+       "schema_version",
+       "selection_controls",
+       "selection_half_life_decisions",
+       "strategy",
+       "value_objective",
+       "window_decisions"
+      ],
+      "required": [
+       "actions"
+      ]
+     }
+    },
+    "required": [
+     "configuration"
+    ]
+   },
+   "method": "PUT",
+   "path": "/v1/learning/policies/{policy_key}/configuration",
+   "query": []
+  },
+  {
+   "body": {
+    "closed": true,
+    "fields": [
+     "agent_id",
+     "collection_id",
+     "context_schema",
+     "user_id"
+    ],
+    "nested": {
+     "context_schema": {
+      "closed": true,
+      "fields": [
+       "backoff",
+       "fields",
+       "schema_version",
+       "unknown_fields",
+       "version"
+      ],
+      "required": [
+       "fields",
+       "version"
+      ]
+     }
+    },
+    "required": [
+     "context_schema"
+    ]
+   },
+   "method": "PUT",
+   "path": "/v1/learning/policies/{policy_key}/context-schema",
+   "query": []
+  },
+  {
+   "body": {
+    "closed": true,
+    "fields": [
+     "agent_id",
+     "alpha",
+     "candidates",
+     "collection_id",
+     "include_off_policy",
+     "limit",
+     "user_id"
+    ],
+    "required": []
+   },
+   "method": "POST",
+   "path": "/v1/learning/policies/{policy_key}/evaluate",
+   "query": []
+  },
+  {
+   "method": "GET",
+   "path": "/v1/learning/policies/{policy_key}/insights",
+   "query": [
+    "action_key",
+    "agent_id",
+    "collection_id",
+    "context",
+    "user_id",
+    "verifier_id"
+   ]
+  },
+  {
+   "method": "GET",
+   "path": "/v1/learning/policies/{policy_key}/report",
+   "query": [
+    "agent_id",
+    "collection_id",
+    "days",
+    "user_id"
+   ]
+  },
+  {
+   "body": {
+    "closed": true,
+    "fields": [
+     "agent_id",
+     "collection_id",
+     "configuration",
+     "context_schema",
+     "learning",
+     "user_id",
+     "value_objective"
+    ],
+    "nested": {
+     "configuration": {
+      "closed": true,
+      "fields": [
+       "actions",
+       "change_response",
+       "contextual_model",
+       "evaluation_logging",
+       "half_life_days",
+       "horizon",
+       "learner",
+       "minimum_exploration",
+       "partial_pool_strength",
+       "pooling_mode",
+       "proposal_mode",
+       "schema_version",
+       "selection_controls",
+       "selection_half_life_decisions",
+       "strategy",
+       "value_objective",
+       "window_decisions"
+      ],
+      "required": [
+       "actions"
+      ]
+     },
+     "context_schema": {
+      "closed": true,
+      "fields": [
+       "backoff",
+       "fields",
+       "schema_version",
+       "unknown_fields",
+       "version"
+      ],
+      "required": [
+       "fields",
+       "version"
+      ]
+     },
+     "value_objective": {
+      "closed": true,
+      "fields": [
+       "cost_model",
+       "cost_unit",
+       "declared_action_costs",
+       "max_cost",
+       "selection_model",
+       "success_value"
+      ],
+      "required": [
+       "cost_unit",
+       "max_cost",
+       "success_value"
+      ]
+     }
+    },
+    "required": [
+     "configuration",
+     "context_schema"
+    ]
+   },
+   "method": "POST",
+   "path": "/v1/learning/policies/{policy_key}/setup",
+   "query": []
+  },
+  {
+   "method": "GET",
+   "path": "/v1/memories",
+   "query": [
+    "agent_id",
+    "collection_id",
+    "current",
+    "cursor",
+    "end_user_id",
+    "enduser_id",
+    "include_superseded",
+    "limit",
+    "memory_type",
+    "offset",
+    "query",
+    "run_id",
+    "scope",
+    "user_id",
+    "workspace"
+   ]
+  },
+  {
+   "body": {
+    "closed": false,
+    "fields": [
+     "agent_id",
+     "app_id",
+     "async_dispatch",
+     "collection_id",
+     "content",
+     "importance",
+     "infer",
+     "messages",
+     "metadata",
+     "namespace",
+     "run_id",
+     "source",
+     "source_reference",
+     "source_type",
+     "tags",
+     "timezone",
+     "title",
+     "user_id",
+     "wait_for_index"
+    ],
+    "required": []
+   },
+   "method": "POST",
+   "path": "/v1/memories",
+   "query": [
+    "infer"
+   ]
+  },
+  {
+   "body": {
+    "closed": false,
+    "fields": [
+     "agent_id",
+     "app_id",
+     "collection_id",
+     "memories",
+     "namespace",
+     "run_id",
+     "user_id",
+     "wait_for_index"
+    ],
+    "required": [
+     "memories"
+    ]
+   },
+   "method": "POST",
+   "path": "/v1/memories/batch",
+   "query": []
+  },
+  {
+   "method": "GET",
+   "path": "/v1/memories/batches/{event_id}",
+   "query": [
+    "agent_id",
+    "collection_id",
+    "end_user_id",
+    "enduser_id",
+    "run_id",
+    "user_id"
+   ]
+  },
+  {
+   "body": {
+    "closed": false,
+    "fields": [
+     "agent_id",
+     "app_id",
+     "collection_id",
+     "content",
+     "importance",
+     "metadata",
+     "namespace",
+     "run_id",
+     "source",
+     "source_reference",
+     "source_type",
+     "tags",
+     "title",
+     "user_id",
+     "wait_for_index"
+    ],
+    "required": [
+     "content"
+    ]
+   },
+   "method": "POST",
+   "path": "/v1/memories/raw",
+   "query": []
+  },
+  {
+   "method": "DELETE",
+   "path": "/v1/memories/{memory_id}",
+   "query": [
+    "agent_id",
+    "collection_id",
+    "end_user_id",
+    "enduser_id",
+    "run_id",
+    "user_id"
+   ]
+  },
+  {
+   "method": "GET",
+   "path": "/v1/memories/{memory_id}",
+   "query": [
+    "agent_id",
+    "collection_id",
+    "end_user_id",
+    "enduser_id",
+    "run_id",
+    "user_id"
+   ]
+  },
+  {
+   "body": {
+    "closed": false,
+    "fields": [
+     "content",
+     "importance",
+     "metadata",
+     "wait_for_index"
+    ],
+    "required": []
+   },
+   "method": "PATCH",
+   "path": "/v1/memories/{memory_id}",
+   "query": [
+    "agent_id",
+    "collection_id",
+    "end_user_id",
+    "enduser_id",
+    "run_id",
+    "user_id"
+   ]
+  },
+  {
+   "method": "GET",
+   "path": "/v1/memories/{memory_id}/history",
+   "query": [
+    "agent_id",
+    "collection_id",
+    "end_user_id",
+    "enduser_id",
+    "run_id",
+    "user_id"
+   ]
+  },
+  {
+   "method": "GET",
+   "path": "/v1/memory-jobs/{job_id}",
+   "query": []
+  },
+  {
+   "method": "GET",
+   "path": "/v1/procedures",
+   "query": [
+    "active_only",
+    "category",
+    "collection_id",
+    "limit",
+    "skip"
+   ]
+  },
+  {
+   "body": {
+    "closed": false,
+    "fields": [
+     "action",
+     "agent_id",
+     "category",
+     "collection_id",
+     "condition",
+     "description",
+     "name",
+     "parameters",
+     "run_id",
+     "user_id"
+    ],
+    "required": [
+     "action",
+     "condition",
+     "name"
+    ]
+   },
+   "method": "POST",
+   "path": "/v1/procedures",
+   "query": []
+  },
+  {
+   "method": "DELETE",
+   "path": "/v1/procedures/{procedure_id}",
+   "query": []
+  },
+  {
+   "method": "GET",
+   "path": "/v1/procedures/{procedure_id}",
+   "query": []
+  },
+  {
+   "body": {
+    "closed": false,
+    "fields": [
+     "action",
+     "category",
+     "condition",
+     "description",
+     "is_active",
+     "name",
+     "parameters"
+    ],
+    "required": []
+   },
+   "method": "PATCH",
+   "path": "/v1/procedures/{procedure_id}",
+   "query": []
+  },
+  {
+   "body": {
+    "closed": false,
+    "fields": [
+     "input_state",
+     "parameters"
+    ],
+    "required": [
+     "input_state"
+    ]
+   },
+   "method": "POST",
+   "path": "/v1/procedures/{procedure_id}/execute",
+   "query": []
+  },
+  {
+   "method": "GET",
+   "path": "/v1/profile/facts",
+   "query": [
+    "agent_id",
+    "app_id",
+    "category",
+    "collection_id",
+    "min_confidence",
+    "namespace",
+    "profile_type",
+    "user_id"
+   ]
+  },
+  {
+   "body": {
+    "closed": true,
+    "fields": [
+     "agent_id",
+     "collection_id",
+     "deadline_ms",
+     "debug",
+     "debug_memory_ids",
+     "facets",
+     "fast",
+     "filters",
+     "grounding",
+     "group_by_source",
+     "include_all_rules",
+     "include_conversations",
+     "include_explanations",
+     "include_low_confidence",
+     "include_metadata",
+     "include_outcomes",
+     "include_profile",
+     "include_proof_context",
+     "include_superseded",
+     "known_memories",
+     "limit",
+     "max_per_source",
+     "memory_types",
+     "min_score",
+     "outcome_limit",
+     "prefer_entity_match",
+     "profile_mode",
+     "query",
+     "recall_mode",
+     "require_collection_id",
+     "run_id",
+     "scope",
+     "search_type",
+     "temporal_mode",
+     "threshold",
+     "use_enhanced",
+     "use_feedback_boost",
+     "use_outcome_boost",
+     "use_rl_ranking",
+     "use_rl_reranking",
+     "user_id",
+     "view"
+    ],
+    "required": [
+     "query"
+    ]
+   },
+   "method": "POST",
+   "path": "/v1/search",
+   "query": []
+  },
+  {
+   "body": {
+    "closed": true,
+    "fields": [
+     "agent_id",
+     "collection_id",
+     "deadline_ms",
+     "debug",
+     "facets",
+     "include_steps",
+     "memory_limit",
+     "provider",
+     "query",
+     "run_id",
+     "user_id",
+     "view"
+    ],
+    "required": [
+     "query"
+    ]
+   },
+   "method": "POST",
+   "path": "/v1/search/reason",
+   "query": []
+  }
+ ],
+ "source": "docs/api/openapi.json"
+}
