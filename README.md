@@ -296,11 +296,12 @@ scope: lists show only the pinned scope's procedures (`withheld_out_of_scope`
 counts the others), and get, update, execute and delete answer not found for a
 procedure of another scope.
 
-**October 2 follow-up:** the setup/report tools, automatic v2 selection,
-decision proposal priors and structured paraphrase matching below require the
-matching October 2 outcome-followup backend. Inspect `/v1/release` before use.
-No learning-performance superiority, reliable model compliance with feedback,
-or automatic execution is established. These tools never grant permission.
+**Outcome learning:** the setup/report tools, automatic v2 selection,
+decision proposal priors and structured paraphrase matching below need the
+outcome-learning routes of the Hebbrix API (1.4.69 has all of them; inspect
+`/v1/release` on another deployment). No learning-performance superiority,
+reliable model compliance with feedback, or automatic execution is established.
+These tools never grant permission.
 
 **Reasoning & account**
 
