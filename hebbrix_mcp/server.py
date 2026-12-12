@@ -21,6 +21,8 @@ agent mode and mints a free account automatically):
                            Authorization header (one instance serves many users)
   HEBBRIX_UPSTREAM_MAX_CONNECTIONS / HEBBRIX_UPSTREAM_MAX_KEEPALIVE
                            optional API connection-pool sizing
+  HEBBRIX_UPSTREAM_TIMEOUT_SECONDS
+                           read timeout for one API call (default 50)
 
 CLI subcommands: `hebbrix-mcp claim --email <you>` (upgrade an agent account),
 `hebbrix-mcp profile` (print the compiled profile — used by the Claude Code
@@ -103,6 +105,17 @@ UPSTREAM_MAX_KEEPALIVE = min(
 UPSTREAM_KEEPALIVE_EXPIRY = max(
     5.0, float(os.environ.get("HEBBRIX_UPSTREAM_KEEPALIVE_EXPIRY", "30"))
 )
+# Read timeout for one API call. It must exceed the API's own longest bounded
+# wait (a write with wait_for_index waits up to 30 s for its reading; a quality
+# search verifies within about 12 s), or a write the API completes is reported
+# to the agent as a failure and repeated. It stays under the 60 s request
+# timeout common MCP hosts apply to one tool call.
+try:
+    UPSTREAM_READ_TIMEOUT = max(
+        5.0, min(float(os.environ.get("HEBBRIX_UPSTREAM_TIMEOUT_SECONDS", "50")), 300.0)
+    )
+except (TypeError, ValueError):
+    UPSTREAM_READ_TIMEOUT = 50.0
 try:
     MCP_RELEVANCE_FLOOR = max(
         0.01,
@@ -461,7 +474,12 @@ class _StrictFastMCP(FastMCP):
         tool = self._tool_manager.get_tool(name)  # noqa: SLF001
         if tool is None:
             raise ToolError(f"Unknown tool: {name}")
-        result = await tool.run(arguments, context=context, convert_result=False)
+        reset = await _bind_key_default_collection()
+        try:
+            result = await tool.run(arguments, context=context, convert_result=False)
+        finally:
+            if reset is not None:
+                _REQUEST_COLLECTION.reset(reset)
         failure = _operational_failure(result)
         if failure:
             payload = dict(result)
@@ -479,6 +497,53 @@ class _StrictFastMCP(FastMCP):
                 )
             )
         return tool.fn_metadata.convert_result(result)
+
+
+    async def read_resource(self, uri: Any) -> Any:
+        reset = await _bind_key_default_collection()
+        try:
+            return await super().read_resource(uri)
+        finally:
+            if reset is not None:
+                _REQUEST_COLLECTION.reset(reset)
+
+    async def get_prompt(self, name: str, arguments: Optional[dict[str, Any]] = None) -> Any:
+        reset = await _bind_key_default_collection()
+        try:
+            return await super().get_prompt(name, arguments)
+        finally:
+            if reset is not None:
+                _REQUEST_COLLECTION.reset(reset)
+
+
+# Why the key's default collection could not be resolved, for the error a
+# collection-scoped tool returns when it has no collection at all.
+_COLLECTION_PROBLEM: ContextVar[str] = ContextVar("hebbrix_collection_problem", default="")
+
+
+async def _bind_key_default_collection() -> Any:
+    """Give a local (single-key) session the key's default collection.
+
+    A hosted request gets its bearer's default collection from the auth
+    middleware. A local server configured with only HEBBRIX_API_KEY (the
+    documented setup for Claude Code and Cursor) had none, so every
+    collection-scoped tool failed. Resolve it the same way, once per key (cached
+    with the hosted lookup), unless HEBBRIX_COLLECTION_ID or the request already
+    names one. Returns the ContextVar token to reset, or None.
+    """
+    if MULTI_TENANT or DEFAULT_COLLECTION or _REQUEST_COLLECTION.get() or not KEY:
+        return None
+    collection_id, problem = await _default_collection_for_token(KEY)
+    if collection_id:
+        return _REQUEST_COLLECTION.set(collection_id)
+    _COLLECTION_PROBLEM.set(str((problem or {}).get("error") or ""))
+    return None
+
+
+def _no_collection() -> dict[str, Any]:
+    message = "no collection_id is available for this MCP session"
+    problem = _COLLECTION_PROBLEM.get()
+    return _fail(f"{message}: {problem}" if problem else message)
 
 
 _fastmcp_server.Settings.model_rebuild(_types_namespace=vars(_fastmcp_server))
@@ -681,7 +746,7 @@ def _client() -> httpx.AsyncClient:
     if _SHARED_CLIENT is None or _SHARED_CLIENT.is_closed:
         _SHARED_CLIENT = httpx.AsyncClient(
             http2=True,
-            timeout=httpx.Timeout(30.0, connect=5.0, pool=5.0),
+            timeout=httpx.Timeout(UPSTREAM_READ_TIMEOUT, connect=5.0, pool=5.0),
             limits=httpx.Limits(
                 max_connections=UPSTREAM_MAX_CONNECTIONS,
                 max_keepalive_connections=UPSTREAM_MAX_KEEPALIVE,
@@ -900,6 +965,16 @@ def _err(r: httpx.Response) -> dict[str, Any]:
     }
     if code:
         out["error_code"] = code
+    # Capacity refusals (503 overloaded, 429) and gateway failures are worth
+    # retrying after a pause; say so, with the API's own Retry-After.
+    try:
+        retryable = bool((r.json() or {}).get("retryable")) if body.lstrip().startswith("{") else False
+    except Exception:
+        retryable = False
+    if retryable or r.status_code in _RETRYABLE_STATUSES:
+        out["retryable"] = True
+        if (after := _retry_after_seconds(r)) is not None:
+            out["retry_after_seconds"] = after
     return out
 
 
@@ -1013,20 +1088,153 @@ def _json_response(r: httpx.Response) -> Any:
         return _fail("Upstream returned an invalid JSON response.", r.status_code, ok=False)
 
 
+# --------------------------------------------------------------------------- #
+# One request path for every API call: idempotent writes, transport failures   #
+# --------------------------------------------------------------------------- #
+# Writes that create data carry an Idempotency-Key. A write whose outcome the
+# MCP could not learn (no response in time, connection lost, gateway 5xx) keeps
+# its key for _UNSETTLED_TTL_SECONDS, so the agent repeating the same call
+# replays the stored result instead of storing a second copy. A definite answer
+# releases the key: the next identical call is a new write.
+_IDEMPOTENT_WRITES = re.compile(
+    r"^/(?:memories(?:/raw|/batch)?|decisions|procedures|procedures/[^/]+/execute)$"
+)
+_UNSETTLED_TTL_SECONDS = 900.0
+_UNSETTLED_WRITES: dict[str, tuple[str, float]] = {}
+_RETRYABLE_STATUSES = frozenset({408, 425, 429, 500, 502, 503, 504})
+
+
+def _write_fingerprint(method: str, path: str, body: Any, headers: dict[str, str]) -> str:
+    """The caller (key hash), the route and the exact payload of one write."""
+    material = json.dumps(
+        {"auth": _auth_cache_key(headers.get("Authorization", "")), "method": method,
+         "path": path, "body": body},
+        sort_keys=True, default=str, separators=(",", ":"),
+    )
+    return hashlib.sha256(material.encode()).hexdigest()
+
+
+def _idempotency_key(fingerprint: str) -> str:
+    now = time.monotonic()
+    for stale in [f for f, (_, expiry) in _UNSETTLED_WRITES.items() if expiry <= now]:
+        _UNSETTLED_WRITES.pop(stale, None)
+    entry = _UNSETTLED_WRITES.get(fingerprint)
+    if entry is not None:
+        return entry[0]
+    return "mcp-" + hashlib.sha256(os.urandom(32)).hexdigest()[:32]
+
+
+def _hold_unsettled(fingerprint: str, key: str) -> None:
+    if len(_UNSETTLED_WRITES) >= 1024 and fingerprint not in _UNSETTLED_WRITES:
+        _UNSETTLED_WRITES.pop(next(iter(_UNSETTLED_WRITES)))
+    _UNSETTLED_WRITES[fingerprint] = (key, time.monotonic() + _UNSETTLED_TTL_SECONDS)
+
+
+def _outcome_known(r: httpx.Response) -> bool:
+    """A response that settles a keyed write (stored, or definitely refused)."""
+    if r.status_code in _RETRYABLE_STATUSES:
+        return False
+    if r.status_code == 409:  # "write is still in progress" for this key
+        _, message = _api_error_fields(r)
+        return "in progress" not in (message or "").lower()
+    return True
+
+
+def _retry_after_seconds(r: Any) -> Optional[float]:
+    raw = (getattr(r, "headers", None) or {}).get("retry-after")
+    try:
+        value = float(raw)
+    except (TypeError, ValueError):
+        return None
+    return value if math.isfinite(value) and value >= 0 else None
+
+
+def _transport_failure(exc: Exception, method: str, path: str, keyed: bool) -> dict[str, Any]:
+    """A structured, retryable error for a request that got no HTTP answer.
+
+    httpx's timeout exceptions have an empty message; surfacing ``str(exc)``
+    gave agents "Error executing tool ...: " with nothing to act on.
+    """
+    if isinstance(exc, httpx.TimeoutException) and not isinstance(
+        exc, (httpx.ConnectTimeout, httpx.PoolTimeout)
+    ):
+        code = "upstream_timeout"
+        what = f"The Hebbrix API did not answer within {UPSTREAM_READ_TIMEOUT:g} s"
+    elif isinstance(exc, (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout)):
+        code = "upstream_unreachable"
+        what = "Could not connect to the Hebbrix API"
+    else:
+        code = "upstream_connection_lost"
+        what = "The connection to the Hebbrix API was lost before it answered"
+    sent = code != "upstream_unreachable"
+    if method != "GET" and sent:
+        if keyed:
+            advice = (" The write may or may not have been stored. Repeating this exact call within "
+                      f"{int(_UNSETTLED_TTL_SECONDS // 60)} minutes is safe: it reuses the same "
+                      "idempotency key, so the API returns the first result instead of storing a "
+                      "second copy.")
+        else:
+            advice = (" The change may or may not have been applied; read the current state "
+                      "before repeating it.")
+        extra: dict[str, Any] = {"outcome_unknown": True}
+    else:
+        advice = " Nothing was changed; the call can be retried."
+        extra = {}
+    return _fail(f"{what} ({method} {path}).{advice}", None, ok=False,
+                 error_code=code, retryable=True, **extra)
+
+
+async def _send(
+    method: str, path: str, *, params: Optional[dict] = None, body: Optional[dict] = None
+) -> Any:
+    """Send one API request; return the response, or a structured failure."""
+    headers = _auth_headers()
+    fingerprint = key = None
+    if method == "POST" and _IDEMPOTENT_WRITES.match(path):
+        fingerprint = _write_fingerprint(method, path, body, headers)
+        key = _idempotency_key(fingerprint)
+        headers = {**headers, "Idempotency-Key": key}
+    kwargs: dict[str, Any] = {"headers": headers}
+    if params is not None:
+        kwargs["params"] = {k: v for k, v in params.items() if v is not None}
+    if body is not None:
+        kwargs["json"] = {k: v for k, v in body.items() if v is not None}
+    send = getattr(_client(), method.lower())
+    # One immediate retry when it cannot duplicate anything: the request never
+    # reached the API (connect failure), or it is a read or a keyed write.
+    replay_safe = method == "GET" or key is not None
+    for attempt in (0, 1):
+        try:
+            r = await send(f"{BASE}{path}", **kwargs)
+        except httpx.HTTPError as exc:
+            not_sent = isinstance(exc, (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout))
+            dropped = isinstance(exc, (httpx.RemoteProtocolError, httpx.ReadError, httpx.WriteError))
+            if attempt == 0 and (not_sent or (dropped and replay_safe)):
+                continue
+            if fingerprint is not None and key is not None:
+                _hold_unsettled(fingerprint, key)
+            return _transport_failure(exc, method, path, key is not None)
+        break
+    if fingerprint is not None and key is not None:
+        if _outcome_known(r):
+            _UNSETTLED_WRITES.pop(fingerprint, None)
+        else:
+            _hold_unsettled(fingerprint, key)
+    return r
+
+
 async def _get(path: str, params: Optional[dict] = None) -> Any:
-    r = await _client().get(
-        f"{BASE}{path}",
-        params={k: v for k, v in (params or {}).items() if v is not None},
-        headers=_auth_headers())
+    r = await _send("GET", path, params=params or {})
+    if isinstance(r, dict):
+        return r
     _capture_usage(r)
     return _json_response(r)
 
 
 async def _post(path: str, body: dict) -> Any:
-    r = await _client().post(
-        f"{BASE}{path}",
-        json={k: v for k, v in body.items() if v is not None},
-        headers=_auth_headers())
+    r = await _send("POST", path, body=body)
+    if isinstance(r, dict):
+        return r
     _capture_usage(r)
     data = _json_response(r)
     if path in {"/search", "/search/reason"} and isinstance(data, dict):
@@ -1043,27 +1251,25 @@ async def _post(path: str, body: dict) -> Any:
 
 
 async def _patch(path: str, body: dict, params: Optional[dict] = None) -> Any:
-    r = await _client().patch(
-        f"{BASE}{path}",
-        json={k: v for k, v in body.items() if v is not None},
-        params={k: v for k, v in (params or {}).items() if v is not None},
-        headers=_auth_headers())
+    r = await _send("PATCH", path, params=params or {}, body=body)
+    if isinstance(r, dict):
+        return r
     _capture_usage(r)
     return _json_response(r)
 
 
 async def _put(path: str, body: dict) -> Any:
-    r = await _client().put(f"{BASE}{path}",
-        json={k: v for k, v in body.items() if v is not None}, headers=_auth_headers())
+    r = await _send("PUT", path, body=body)
+    if isinstance(r, dict):
+        return r
     _capture_usage(r)
     return _json_response(r)
 
 
 async def _delete(path: str, params: Optional[dict] = None) -> dict[str, Any]:
-    r = await _client().delete(
-        f"{BASE}{path}",
-        params={k: v for k, v in (params or {}).items() if v is not None},
-        headers=_auth_headers())
+    r = await _send("DELETE", path, params=params or {})
+    if isinstance(r, dict):
+        return r
     _capture_usage(r)
     if r.status_code >= 300:
         return _json_response(r)
@@ -1437,7 +1643,7 @@ async def hebbrix_remember(
     """
     cid = _cid(collection_id)
     if not cid:
-        return _fail("no collection_id is available for this MCP session")
+        return _no_collection()
     scope, scope_error = _scope(user_id, agent_id, run_id)
     if scope_error:
         return scope_error
@@ -1549,7 +1755,7 @@ async def hebbrix_remember_many(
     """
     cid = _cid(collection_id)
     if not cid:
-        return _fail("no collection_id is available for this MCP session")
+        return _no_collection()
     scope, scope_error = _scope(user_id, agent_id, run_id)
     if scope_error:
         return scope_error
@@ -2207,7 +2413,7 @@ async def hebbrix_search(
     """
     cid = _cid(collection_id)
     if not cid:
-        return _fail("no collection_id is available for this MCP session")
+        return _no_collection()
     scope, scope_error = _scope(user_id, agent_id, run_id)
     if scope_error:
         return scope_error
@@ -2492,7 +2698,7 @@ async def hebbrix_list(
     """
     cid = _cid(collection_id)
     if not cid:
-        return _fail("no collection_id is available for this MCP session")
+        return _no_collection()
     scope, scope_error = _scope(user_id, agent_id, run_id)
     if scope_error:
         return scope_error
@@ -2840,7 +3046,7 @@ async def hebbrix_ask(
     """
     cid = _cid(collection_id)
     if not cid:
-        return _fail("no collection_id is available for this MCP session")
+        return _no_collection()
     scope, scope_error = _scope(user_id, agent_id, run_id)
     if scope_error:
         return scope_error
@@ -3578,7 +3784,7 @@ async def hebbrix_export(
     """
     cid = _cid(collection_id)
     if not cid:
-        return _fail("no collection_id is available for this MCP session")
+        return _no_collection()
     scope, scope_error = _scope(user_id, agent_id, run_id)
     if scope_error:
         return scope_error
@@ -3690,7 +3896,7 @@ async def hebbrix_import(
     """
     cid = _cid(collection_id)
     if not cid:
-        return _fail("no collection_id is available for this MCP session")
+        return _no_collection()
     facts = _import_facts(data)
     if not facts:
         return _fail("no importable memories found in `data` (expected a list "
