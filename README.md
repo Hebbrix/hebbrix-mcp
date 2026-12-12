@@ -40,7 +40,7 @@ Works with Claude Desktop, Claude Code, Cursor, Cline, Continue, and any other M
 
 | MCP package | Hosted/API contract | Tool surface | Migration |
 |---|---|---:|---|
-| 0.5.18 | Hebbrix API 1.4.69 / search-safety-v1 | 38 | Works with only `HEBBRIX_API_KEY` set; fixes for the 1.4.69 API: outcome-learning setup, profile, graph readiness and timelines, timeouts and safe retries of writes; search `fast` and `include_history`; pinned scope on procedures, learning and the profile |
+| 0.5.18 | Hebbrix API 1.4.69 / search-safety-v1 | 38 | Works with only `HEBBRIX_API_KEY` set; fixes for the 1.4.69 API: outcome-learning setup, profile, graph readiness and timelines, timeouts and safe retries of writes; search `fast` and `include_history`; pinned scope on procedures, learning and the profile. An agent-pinned session now has its own learning policies (see the changelog) |
 | 0.5.17 | Hebbrix API 1.4 / search-safety-v1 | 38 | Search-first tool guidance; the tool list costs about half the tokens (same tools and arguments) |
 | 0.5.16 | Hebbrix API 1.4 / search-safety-v1 | 38 | Documentation only: binding each end user's scope, with hosted and local examples |
 | 0.5.15 | Hebbrix API 1.4 / search-safety-v1 | 38 | End-user scope, readiness answer gate, supporting-passage citations, one `isError` rule, fail-closed envelope validation, working extraction defaults |

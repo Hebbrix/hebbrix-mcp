@@ -59,6 +59,17 @@ engine behind new accounts, over stdio and hosted HTTP. Same 38 tools;
 - Tests: every request each tool sends is checked against the 1.4.69 OpenAPI
   contract (`tests/test_api_contract.py`), plus regression tests for each fix.
 
+Upgrade notes:
+
+- A session pinned to an agent (`HEBBRIX_AGENT_ID` or `X-Hebbrix-Agent-Id`) now
+  uses that agent's outcome-learning policies. 0.5.17 ignored the agent pin for
+  learning and used the user's policies; such a session now answers
+  `policy_not_configured_for_scope` until the policy is set up for the agent
+  (`hebbrix_setup_policy` in that session). Sessions without an agent pin are
+  unchanged.
+- In a session pinned to an end user, procedure tools no longer list, read,
+  change or delete other users' procedures.
+
 ## 0.5.17 — 2026-11-17
 
 Same 38 tools and the same argument names; what the model reads changed.
