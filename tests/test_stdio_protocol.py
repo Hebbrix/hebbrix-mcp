@@ -631,9 +631,20 @@ def test_pinned_scope_is_applied_and_cannot_be_overridden(backend, pinned_server
     is_error, payload = pinned_server.call("hebbrix_search", query="q", user_id="end-user-b")
     assert is_error is True and payload["error_code"] == "scope_pinned"
     assert len(backend.requests) == 1
-    # Graph data is attributed to end users only: an agent-pinned session must
-    # not silently read the whole user's graph.
+    # API 1.4.69 declares agent_id and run_id on graph query, timeline and
+    # contradictions: the memory engine narrows the graph by agent and the
+    # other engine refuses with 422 unsupported_graph_scope, so neither reads
+    # wider. The pinned agent is forwarded as a query constraint (the request
+    # body carries user_id only).
+    backend.reset({("POST", "/v1/knowledge-graph/query"): (200, {"entity": "atlas", "relationships": []})})
     is_error, payload = pinned_server.call("hebbrix_graph_query", entity="Atlas")
+    assert is_error is False
+    sent = backend.sent("POST", "/v1/knowledge-graph/query")[0]
+    assert sent["query"] == {"agent_id": "support-agent"}
+    assert sent["json"]["user_id"] == "end-user-a" and "agent_id" not in sent["json"]
+    # The entity list still cannot be narrowed by agent: an agent-pinned
+    # session must not silently read the whole user's entities.
+    is_error, payload = pinned_server.call("hebbrix_search_entities")
     assert is_error is True and payload["error_code"] == "unsupported_scope"
     assert len(backend.requests) == 1
 

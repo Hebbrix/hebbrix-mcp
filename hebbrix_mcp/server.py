@@ -1231,8 +1231,8 @@ async def _get(path: str, params: Optional[dict] = None) -> Any:
     return _json_response(r)
 
 
-async def _post(path: str, body: dict) -> Any:
-    r = await _send("POST", path, body=body)
+async def _post(path: str, body: dict, params: Optional[dict] = None) -> Any:
+    r = await _send("POST", path, body=body, params=params)
     if isinstance(r, dict):
         return r
     _capture_usage(r)
@@ -2823,7 +2823,30 @@ async def hebbrix_history(
     if "error" in data:
         return _u(data)
     versions = data.get("history") or data.get("versions") or (data if isinstance(data, list) else [])
-    return _u(_fence_results({"memory_id": memory_id, "versions": versions}, "versions"))
+    return _u(_fence_results({"memory_id": memory_id, "versions": [
+        _version_row(v) for v in versions if isinstance(v, dict)]}, "versions"))
+
+
+# What a model needs from one version of a fact: what it said, whether it still
+# holds, and when it stopped. The API's full rows (storage, processing and
+# lineage bookkeeping) were about 1.4 KB each.
+_VERSION_FIELDS = (
+    "id", "memory_id", "content", "is_current", "is_active", "state", "relationship",
+    "relation_type", "source", "target", "stated_at", "valid_from", "valid_to",
+    "valid_until", "superseded_by",
+)
+
+
+def _version_row(row: dict[str, Any]) -> dict[str, Any]:
+    out = {k: row[k] for k in _VERSION_FIELDS if row.get(k) not in (None, "", [])}
+    lineage = (row.get("metadata") or {}).get("lineage") if isinstance(row.get("metadata"), dict) else None
+    if "valid_from" not in out and isinstance(lineage, dict) and lineage.get("valid_from"):
+        out["valid_from"] = lineage["valid_from"]
+    if "memory_id" in out and out.get("id") == out["memory_id"]:
+        out.pop("memory_id")
+    if out.get("state") == "current" and out.get("is_current") is True:
+        out.pop("state")
+    return out
 
 
 # --------------------------------------------------------------------------- #
@@ -2863,15 +2886,26 @@ async def hebbrix_entity_timeline(
     """What was true about one entity and when (what changed, what held at time X).
     Case-insensitive.
     """
-    scope, scope_error = _scope(user_id, supported=("user_id",))
+    scope, scope_error = _scope(user_id)
     if scope_error:
         return scope_error
     # The graph canonicalizes entity names to lowercase, so normalize the lookup
     # here — otherwise "Sarah Chen" silently returns nothing while "sarah chen"
     # works. URL-encode so names with / ? # % don't break the path.
     name = quote(entity_name.strip().lower(), safe="")
-    return _u(_fence_results(await _get(f"/knowledge-graph/timeline/{name}",
-                         {"collection_id": _cid(collection_id), **scope})))
+    data = await _get(f"/knowledge-graph/timeline/{name}",
+                      {"collection_id": _cid(collection_id), **scope})
+    if not isinstance(data, dict) or "error" in data:
+        return _u(data)
+    events = data.get("events") if isinstance(data.get("events"), list) else data.get("timeline")
+    out: dict[str, Any] = {
+        "entity": data.get("entity") or data.get("entity_name") or entity_name,
+        "events": [_version_row(e) for e in (events or []) if isinstance(e, dict)],
+    }
+    for key in ("summary", "note"):
+        if data.get(key):
+            out[key] = data[key]
+    return _u(_fence_results(out))
 
 
 @mcp.tool(annotations=_READ_TOOL)
@@ -2886,14 +2920,17 @@ async def hebbrix_graph_query(
     """Traverse relationships out from a known entity: depth = hops (1-5), ISO
     timestamp = state at that time. Free-text questions: hebbrix_ask.
     """
-    scope, scope_error = _scope(user_id, supported=("user_id",))
+    scope, scope_error = _scope(user_id)
     if scope_error:
         return scope_error
     depth = max(1, min(int(depth), 5))
+    # The request body carries user_id only; agent_id and run_id are query
+    # constraints on this route.
     data = await _post("/knowledge-graph/query", {
         "entity": entity.strip().lower(), "relation_type": relation_type,
         "depth": depth, "timestamp": timestamp, "collection_id": _cid(collection_id),
-        **scope})
+        **{k: v for k, v in scope.items() if k == "user_id"}},
+        {k: v for k, v in scope.items() if k != "user_id"})
     return _u(_shape_graph(entity, data) if isinstance(data, dict) and "error" not in data else data)
 
 
@@ -2906,7 +2943,7 @@ async def hebbrix_contradictions(
     """Conflicting facts (e.g. two values for one attribute) for memory_id, or all when
     omitted. Check before trusting an ambiguous fact.
     """
-    scope, scope_error = _scope(user_id, supported=("user_id",))
+    scope, scope_error = _scope(user_id)
     if scope_error:
         return scope_error
     return _u(_fence_results(await _get("/knowledge-graph/contradictions",
@@ -2943,14 +2980,14 @@ async def _graph_enrichment_status(
         receipt = result
         if (
             bool(receipt.get("terminal"))
-            or bool(receipt.get("ready"))
+            or _graph_ready(receipt)
             or time.monotonic() >= deadline
         ):
             break
         await asyncio.sleep(min(0.5, max(0.0, deadline - time.monotonic())))
 
     durable_status = str(receipt.get("status") or "unknown").lower()
-    enrichment_ready = bool(receipt.get("ready"))
+    enrichment_ready = _graph_ready(receipt)
     out = {
         **receipt,
         "memory_id": memory_id,
@@ -3003,16 +3040,16 @@ async def _graph_enrichment_status(
         )
         return out
 
-    rows = (
-        relationships.get("related_memories")
-        or relationships.get("relationships")
-        or []
+    # The route answers with neighbouring memories (related_memories) on one
+    # engine and with this memory's own entity edges (relationships) on the
+    # other: count each as what it is, never one as the other.
+    edges = "related_memories" not in relationships and isinstance(
+        relationships.get("relationships"), list
     )
+    rows = relationships.get("relationships" if edges else "related_memories") or []
     raw_count = relationships.get("count")
     try:
-        related_memory_count = int(
-            raw_count if raw_count is not None else len(rows)
-        )
+        counted = int(raw_count if raw_count is not None else len(rows))
     except (TypeError, ValueError):
         return _fail("invalid related-memory count response")
     out.update(
@@ -3021,14 +3058,24 @@ async def _graph_enrichment_status(
             "ready": True,
             "graph_check": {
                 "available": True,
-                "related_memory_count": related_memory_count,
-                "entity_relationship_count": None,
-                "note": "Related-memory neighbors are counted; entity relationships are not counted by this endpoint.",
+                "related_memory_count": None if edges else counted,
+                "entity_relationship_count": counted if edges else None,
             },
             "next_action": None,
         }
     )
     return out
+
+
+# A receipt without the ready flag (the memory engine's graph is a live view of
+# the memory's facts: {"status": "complete"}) is ready when its status says so.
+_GRAPH_READY_STATUSES = frozenset({"complete", "completed", "ready", "applied"})
+
+
+def _graph_ready(receipt: dict[str, Any]) -> bool:
+    if "ready" in receipt:
+        return bool(receipt.get("ready"))
+    return str(receipt.get("status") or "").lower() in _GRAPH_READY_STATUSES
 
 
 @mcp.tool(annotations=_READ_TOOL)
@@ -3040,7 +3087,7 @@ async def hebbrix_graph_status(
     run_id: Optional[str] = None,
 ) -> dict[str, Any]:
     """Is one memory's async graph enrichment ready? wait_seconds polls up to 30s.
-    related_memory_count counts neighbouring memories, not extracted edges.
+    graph_check counts its entity relationships or its neighbouring memories.
     """
 
     scope, scope_error = _scope(user_id, agent_id, run_id)
