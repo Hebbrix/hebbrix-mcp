@@ -1361,7 +1361,7 @@ def _shape_extraction_result(
 
 
 async def _confirm_extraction_readiness(
-    out: dict[str, Any], wait_until: float
+    out: dict[str, Any], wait_until: float, scope: Optional[dict[str, str]] = None
 ) -> dict[str, Any]:
     """Read a finished extraction's search readiness from its readiness receipt.
 
@@ -1385,7 +1385,7 @@ async def _confirm_extraction_readiness(
     delay = 0.25
     outcome = "timed_out"
     while True:
-        report = await _get(path)
+        report = await _get(path, scope)
         if not isinstance(report, dict) or report.get("error"):
             outcome = "unavailable"
             break
@@ -1407,12 +1407,16 @@ async def _confirm_extraction_readiness(
     return out
 
 
-async def _memory_job_status(job_id: str, poll_url: Optional[str] = None) -> dict[str, Any]:
+async def _memory_job_status(
+    job_id: str, poll_url: Optional[str] = None, scope: Optional[dict[str, str]] = None
+) -> dict[str, Any]:
+    # A job is read in the scope it was written in: in a collection that holds
+    # end users' data the API refuses (or cannot find) a job polled without it.
     try:
         path = _relative_api_path(poll_url or "", job_id)
     except ValueError:
         return _fail("Invalid extraction poll URL.", ok=False)
-    data = await _get(path)
+    data = await _get(path, scope)
     if not isinstance(data, dict):
         return {"error": "invalid extraction job response", "status": "failed"}
     # Successful job envelopes include error=null. Only an HTTP/client error
@@ -1426,6 +1430,7 @@ async def _wait_for_memory_job(
     job_id: str,
     poll_url: Optional[str],
     timeout_seconds: float,
+    scope: Optional[dict[str, str]] = None,
 ) -> dict[str, Any]:
     deadline = time.monotonic() + max(0.0, timeout_seconds)
     delay = 0.25
@@ -1435,7 +1440,7 @@ async def _wait_for_memory_job(
         "status": "queued",
     }
     while time.monotonic() < deadline:
-        latest = await _memory_job_status(job_id, poll_url)
+        latest = await _memory_job_status(job_id, poll_url, scope)
         if latest.get("error") or latest.get("status") in {
             "completed",
             "failed",
@@ -1672,13 +1677,14 @@ async def hebbrix_remember(
         if job_id:
             if wait_for_extraction:
                 out = await _wait_for_memory_job(
-                    str(job_id), poll_url, EXTRACTION_POLL_SECONDS
+                    str(job_id), poll_url, EXTRACTION_POLL_SECONDS, scope
                 )
                 out = await _confirm_extraction_readiness(
                     out,
                     started + EXTRACTION_POLL_SECONDS
                     if wait_for_index
                     else time.monotonic(),
+                    scope,
                 )
             else:
                 out = _shape_extraction_result(
@@ -1732,8 +1738,8 @@ async def hebbrix_extraction_status(
     scope, scope_error = _scope(user_id, agent_id, run_id)
     if scope_error:
         return scope_error
-    out = await _memory_job_status(job_id)
-    out = await _confirm_extraction_readiness(out, time.monotonic())
+    out = await _memory_job_status(job_id, scope=scope)
+    out = await _confirm_extraction_readiness(out, time.monotonic(), scope)
     cid = _cid(collection_id)
     if out.get("status") == "completed":
         for item in out.get("memories") or []:
@@ -4160,14 +4166,25 @@ def _profile_text(data: Any) -> str:
     p = data.get("profile") if isinstance(data.get("profile"), dict) else data
     static = p.get("static") or []
     dynamic = p.get("dynamic") or []
+    if not static and not dynamic and isinstance(p.get("facts"), list):
+        # The flat contract ({"facts": [...]}, the only one the memory engine
+        # sends): split it by each fact's profile_type.
+        facts = [f for f in p["facts"] if isinstance(f, dict)]
+        static = [f for f in facts if f.get("profile_type") != "dynamic"]
+        dynamic = [f for f in facts if f.get("profile_type") == "dynamic"]
     if not static and not dynamic:
         return "(none yet)"
 
     def _fmt(facts: list) -> list:
         out = []
         for f in facts:
-            key = f.get("key") or f.get("attribute") or f.get("category") or "fact"
-            val = f.get("value")
+            key = (f.get("key") or f.get("fact_key") or f.get("attribute")
+                   or f.get("category") or "fact")
+            val = f.get("value") if f.get("value") is not None else f.get("fact_value")
+            # The memory engine shows a profile fact as "<key in words>: value".
+            label = f"{str(key).replace('_', ' ')}: "
+            if isinstance(val, str) and val.lower().startswith(label.lower()):
+                val = val[len(label):]
             cat = f.get("category")
             suffix = f" ({cat})" if cat and cat != key else ""
             out.append(f"- {key}: {val}{suffix}")
@@ -4249,10 +4266,21 @@ def _fence_results(out: dict[str, Any], *keys: str) -> dict[str, Any]:
     return out
 
 
+async def _profile_facts() -> Any:
+    """The session's profile: its collection and pinned end user / agent.
+
+    0.5.17 read the account's unscoped profile, so a session pinned to one end
+    user was shown the default namespace's profile, not that user's."""
+    scope, scope_error = _scope(supported=("user_id", "agent_id"), dimensions=("user_id", "agent_id"))
+    if scope_error:
+        return scope_error
+    return await _get("/profile/facts", {"collection_id": _cid(None), **scope})
+
+
 @mcp.resource("hebbrix://profile")
 async def profile_resource() -> str:
     """The user's compiled profile (stable preferences + recent facts)."""
-    data = await _get("/profile/facts")
+    data = await _profile_facts()
     if isinstance(data, dict) and "error" in data:
         return "Profile unavailable."
     return _fence_untrusted(_profile_text(data))
@@ -4261,7 +4289,7 @@ async def profile_resource() -> str:
 @mcp.prompt()
 async def context() -> str:
     """Inject the user's profile as context and nudge the model to use memory."""
-    data = await _get("/profile/facts")
+    data = await _profile_facts()
     return (
         "Before responding, use Hebbrix memory: search it for relevant context, and "
         "remember any new durable facts the user shares.\n\n"
@@ -4701,6 +4729,8 @@ def _cmd_profile(argv: list[str]) -> None:
         return
     try:
         r = httpx.get(f"{BASE}/profile/facts",
+                      params={k: v for k, v in {"collection_id": DEFAULT_COLLECTION, **_ENV_SCOPE}.items()
+                              if v and k != "run_id"},
                       headers={"Authorization": f"Bearer {KEY}"}, timeout=15.0)
         if r.status_code >= 400:
             print("(none yet)")
