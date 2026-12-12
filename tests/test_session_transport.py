@@ -200,3 +200,52 @@ def test_protocol_error_text_is_never_empty(upstream):
 def test_read_timeout_exceeds_the_apis_longest_bounded_wait():
     # The API waits up to 30 s for a memory's reading (wait_for_index).
     assert S.UPSTREAM_READ_TIMEOUT > 30.0
+
+
+# ------------------------------------------------- reads sent as POST, ask deadline
+# Found live: under load POST /search/reason took longer than the read timeout.
+# The error told the agent "the change may or may not have been applied" (a
+# search changes nothing), and hebbrix_ask then ran its fallback search, so the
+# call took 62 s, past the 60 s many hosts give one tool call.
+
+
+def test_timed_out_search_says_nothing_was_changed(upstream):
+    upstream(httpx.ReadTimeout(""))
+    out = asyncio.run(S.hebbrix_search("Where does Robin live?"))
+    assert out["retryable"] is True
+    assert "outcome_unknown" not in out
+    assert "may or may not" not in out["error"]
+
+
+def test_dropped_search_is_resent_once(upstream):
+    script = upstream(httpx.RemoteProtocolError("reset"), (200, search_envelope(**NO_MATCH)))
+    out = asyncio.run(S.hebbrix_search("Where does Robin live?"))
+    assert "error" not in out, out
+    assert len(script.requests) == 2
+
+
+def test_ask_does_not_run_its_fallback_after_the_reasoning_deadline(upstream):
+    script = upstream(httpx.ReadTimeout(""))
+    out = asyncio.run(S.hebbrix_ask("Where does Robin live?"))
+    assert [r.url.path for r in script.requests] == ["/v1/search/reason"]
+    assert out["error_code"] == "upstream_timeout" and out["retryable"] is True
+    assert out["citations"] == [] and "hebbrix_search" in out["next_action"]
+    assert "may or may not" not in out["error"]
+
+
+def test_ask_still_falls_back_when_reasoning_fails_fast(upstream):
+    # Negative control: a quick reasoning failure keeps the retrieval fallback.
+    script = upstream((503, {"error": "overloaded", "retryable": True}),
+                      (200, search_envelope(**NO_MATCH)))
+    out = asyncio.run(S.hebbrix_ask("Where does Robin live?"))
+    assert [r.url.path for r in script.requests] == ["/v1/search/reason", "/v1/search"]
+    assert "next_action" not in out
+
+
+def test_timed_out_verified_search_points_to_the_fast_path(upstream):
+    upstream(httpx.ReadTimeout(""))
+    out = asyncio.run(S.hebbrix_search("Where does Robin live?"))
+    assert "fast=true" in out["next_action"]
+    # Negative control: a timed-out fast search does not suggest itself.
+    upstream(httpx.ReadTimeout(""))
+    assert "next_action" not in asyncio.run(S.hebbrix_search("Where does Robin live?", fast=True))

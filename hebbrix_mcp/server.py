@@ -1099,6 +1099,11 @@ def _json_response(r: httpx.Response) -> Any:
 _IDEMPOTENT_WRITES = re.compile(
     r"^/(?:memories(?:/raw|/batch)?|decisions|procedures|procedures/[^/]+/execute)$"
 )
+# POST routes that only read (a query in the body): a lost answer changed
+# nothing, and the request can be resent like a GET.
+_READ_ONLY_POSTS = re.compile(
+    r"^/(?:search|search/reason|knowledge-graph/query|learning/policies/[^/]+/evaluate)$"
+)
 _UNSETTLED_TTL_SECONDS = 900.0
 _UNSETTLED_WRITES: dict[str, tuple[str, float]] = {}
 _RETRYABLE_STATUSES = frozenset({408, 425, 429, 500, 502, 503, 504})
@@ -1167,7 +1172,8 @@ def _transport_failure(exc: Exception, method: str, path: str, keyed: bool) -> d
         code = "upstream_connection_lost"
         what = "The connection to the Hebbrix API was lost before it answered"
     sent = code != "upstream_unreachable"
-    if method != "GET" and sent:
+    reads = method == "GET" or (method == "POST" and bool(_READ_ONLY_POSTS.match(path)))
+    if not reads and sent:
         if keyed:
             advice = (" The write may or may not have been stored. Repeating this exact call within "
                       f"{int(_UNSETTLED_TTL_SECONDS // 60)} minutes is safe: it reuses the same "
@@ -1202,7 +1208,9 @@ async def _send(
     send = getattr(_client(), method.lower())
     # One immediate retry when it cannot duplicate anything: the request never
     # reached the API (connect failure), or it is a read or a keyed write.
-    replay_safe = method == "GET" or key is not None
+    replay_safe = method == "GET" or key is not None or (
+        method == "POST" and bool(_READ_ONLY_POSTS.match(path))
+    )
     for attempt in (0, 1):
         try:
             r = await send(f"{BASE}{path}", **kwargs)
@@ -2709,9 +2717,14 @@ async def hebbrix_search(
     if isinstance(data, dict) and data.get("error"):
         payload["upstream_error"] = data.get("error")
         payload["error"] = data.get("error")
-        for key in ("status", "error_code"):
+        for key in ("status", "error_code", "retryable", "retry_after_seconds"):
             if data.get(key) is not None:
                 payload[key] = data[key]
+        if data.get("error_code") == "upstream_timeout" and not fast:
+            payload["next_action"] = (
+                "The search did not finish in time: retry shortly, or call hebbrix_search "
+                "with fast=true for unverified candidates."
+            )
     if calibrated is False and out:
         payload["warning"] = (
             "Scores are relative ranking values, not calibrated relevance "
@@ -3249,6 +3262,10 @@ async def hebbrix_ask(
         for key in ("decision_abstained", "abstain_reason", "reasoning_status")
         if key in upstream
     }
+    # The reasoning call used the whole upstream deadline: a fallback search
+    # would run past the time hosts give one tool call (often 60 s), so the
+    # agent would get the host's timeout instead of this answer.
+    reasoning_timed_out = upstream.get("error_code") == "upstream_timeout"
     if reasoning_failure is not None:
         disabled = (
             "quota_exhausted"
@@ -3263,7 +3280,7 @@ async def hebbrix_ask(
         # not invent a synthesized answer, but do preserve recall: return the
         # API-verified evidence as an explicitly retrieval-only result. Search's
         # evidence verdict and abstention contract remain the authority.
-        retrieval = await hebbrix_search(
+        retrieval = None if reasoning_timed_out else await hebbrix_search(
             question,
             limit=5,
             collection_id=cid,
@@ -3416,9 +3433,14 @@ async def hebbrix_ask(
                 ),
                 ok=False,
             )
-            for key in ("status", "error_code"):
+            for key in ("status", "error_code", "retryable", "retry_after_seconds"):
                 if failed.get(key) is not None:
                     payload[key] = failed[key]
+            if reasoning_timed_out:
+                payload["next_action"] = (
+                    "Retry later, or call hebbrix_search (fast=true lists candidate "
+                    "memories without waiting for verification)."
+                )
         if scope:
             payload["scope"] = scope
         return _u(_fence_results(payload, "citations"))
