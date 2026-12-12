@@ -871,8 +871,8 @@ def _scope_key(scope: Optional[dict[str, str]]) -> tuple[Optional[str], ...]:
 
 
 def _learning_scope(user_id: Optional[str]) -> tuple[dict[str, str], Optional[dict[str, Any]]]:
-    """Outcome Memory is keyed by tenant and end user only (no agent/run)."""
-    return _scope(user_id, supported=("user_id",), dimensions=("user_id",))
+    """Outcome learning is keyed by end user and agent (API 1.4.69); no run."""
+    return _scope(user_id, supported=("user_id", "agent_id"), dimensions=("user_id", "agent_id"))
 
 
 def _path_segment(value: Any) -> str:
@@ -1817,6 +1817,33 @@ def _procedure_payload(data: Any) -> Any:
     return data
 
 
+# Procedures belong to the scope they were created in. In a session the
+# application pinned to one end user (or agent), procedure reads and changes
+# must stay inside it. The memory engine narrows these routes by the scope query
+# parameters; the other engine's routes take none, so a procedure is used only
+# when its own user_id/agent_id show it is in the pinned scope.
+def _pinned_procedure_scope() -> dict[str, str]:
+    pinned = _pinned_scope()
+    return {k: pinned[k] for k in ("user_id", "agent_id", "run_id") if k in pinned}
+
+
+def _procedure_in_scope(row: Any, scope: dict[str, str]) -> bool:
+    return isinstance(row, dict) and all(row.get(k) == v for k, v in scope.items())
+
+
+async def _scoped_procedure(procedure_id: str) -> tuple[dict[str, str], Optional[dict[str, Any]]]:
+    """(scope, error): in a pinned session, confirm the procedure is in scope first."""
+    scope = _pinned_procedure_scope()
+    if not scope:
+        return scope, None
+    data = await _get(f"/procedures/{_path_segment(procedure_id)}", scope)
+    if isinstance(data, dict) and "error" in data:
+        return scope, data
+    if not _procedure_in_scope(_procedure_payload(data), scope):
+        return scope, _fail("HTTP 404: procedure not found", 404, ok=False)
+    return scope, None
+
+
 @mcp.tool(annotations=_WRITE_TOOL)
 async def hebbrix_create_procedure(
     name: str,
@@ -1862,23 +1889,40 @@ async def hebbrix_list_procedures(
     limit: int = 100,
 ) -> dict[str, Any]:
     """List learned procedures in this scope."""
+    scope = _pinned_procedure_scope()
     data = await _get("/procedures", {
         "collection_id": _cid(collection_id),
         "category": category,
         "active_only": active_only,
         "skip": max(0, int(skip)),
         "limit": max(1, min(int(limit), 100)),
+        **scope,
     })
-    return _u(data) if isinstance(data, dict) else _u({"procedures": data})
+    if not isinstance(data, dict):
+        data = {"procedures": data}
+    if scope and "error" not in data:
+        rows = data.get("procedures") or []
+        kept = [row for row in rows if _procedure_in_scope(row, scope)]
+        data = {**data, "procedures": kept, "scope": scope}
+        for key in ("count", "total"):
+            if key in data:
+                data[key] = len(kept)
+        if len(kept) < len(rows):
+            data["withheld_out_of_scope"] = len(rows) - len(kept)
+    return _u(data)
 
 
 @mcp.tool(annotations=_READ_TOOL)
 async def hebbrix_get_procedure(procedure_id: str) -> dict[str, Any]:
     """Get one procedure by id."""
-    data = await _get(f"/procedures/{_path_segment(procedure_id)}")
+    scope = _pinned_procedure_scope()
+    data = await _get(f"/procedures/{_path_segment(procedure_id)}", scope)
     if isinstance(data, dict) and "error" in data:
         return _u(data)
-    return _u(_procedure_payload(data))
+    procedure = _procedure_payload(data)
+    if scope and not _procedure_in_scope(procedure, scope):
+        return _u(_fail("HTTP 404: procedure not found", 404, ok=False))
+    return _u(procedure)
 
 
 @mcp.tool(annotations=_OVERWRITE_TOOL)
@@ -1904,9 +1948,13 @@ async def hebbrix_update_procedure(
     }
     if not any(value is not None for value in changes.values()):
         return _fail("pass at least one mutable procedure field")
+    scope, refused = await _scoped_procedure(procedure_id)
+    if refused:
+        return _u(refused)
     data = await _patch(
         f"/procedures/{_path_segment(procedure_id)}",
         changes,
+        scope,
     )
     if isinstance(data, dict) and "error" in data:
         return _u(data)
@@ -1920,14 +1968,26 @@ async def hebbrix_execute_procedure(
     parameters: Optional[dict[str, Any]] = None,
 ) -> dict[str, Any]:
     """Execute a procedure and record the execution."""
+    scope, refused = await _scoped_procedure(procedure_id)
+    if refused:
+        return _u(refused)
     data = await _post(
         f"/procedures/{_path_segment(procedure_id)}/execute",
         {"input_state": input_state or {}, "parameters": parameters},
+        scope,
     )
-    if isinstance(data, dict) and "error" in data:
+    if not isinstance(data, dict):
+        return _u({"execution_result": data})
+    if "error" in data:
         return _u(data)
-    result = data.get("execution_result") if isinstance(data, dict) else data
-    return _u(result if isinstance(result, dict) else {"execution_result": result})
+    # One engine wraps the run as {execution_id, execution_result}; the other
+    # answers with the execution itself ({execution_id, procedure_id, action,
+    # parameters}). Keep the execution_id either way: procedure feedback needs it.
+    result = data.get("execution_result")
+    if isinstance(result, dict):
+        return _u({**({"execution_id": data["execution_id"]} if data.get("execution_id") else {}),
+                   **result})
+    return _u({k: v for k, v in data.items() if k != "execution_result"})
 
 
 @mcp.tool(annotations=_DELETE_TOOL)
@@ -1935,7 +1995,10 @@ async def hebbrix_delete_procedure(procedure_id: str) -> dict[str, Any]:
     """Delete a procedure and its executions. Idempotent: deleted, absent and other
     tenants' ids look the same.
     """
-    data = await _delete(f"/procedures/{_path_segment(procedure_id)}")
+    scope, refused = await _scoped_procedure(procedure_id)
+    if refused:
+        return _u(refused)
+    data = await _delete(f"/procedures/{_path_segment(procedure_id)}", scope)
     if data.get("ok"):
         data.update({"deleted": True, "procedure_id": str(procedure_id)})
     return _u(data)
@@ -3438,9 +3501,14 @@ async def hebbrix_log_decision(
     if not description:
         return _fail("pass a description (or call hebbrix_confidence first, "
                      "then log just the outcome to auto-fill it)")
+    # The decision belongs to the session's pinned end user / agent (the route
+    # takes no run_id).
+    scope, scope_error = _scope(supported=("user_id", "agent_id"), dimensions=("user_id", "agent_id"))
+    if scope_error:
+        return scope_error
     data = await _post("/decisions", {
         "description": description, "outcome": outcome, "decision_type": decision_type,
-        "collection_id": _cid(collection_id)})
+        "collection_id": _cid(collection_id), **scope})
     if "error" in data:
         return _u(data)
     out = {"id": data.get("id") or data.get("decision_id"), "logged": True,
@@ -3528,11 +3596,10 @@ async def hebbrix_choose_action(
     scope, scope_error = _learning_scope(user_id)
     if scope_error:
         return scope_error
-    user_id = scope.get("user_id")
 
     if adaptive_exploration:
         current = await _get(f"/learning/policies/{quote(policy_key, safe='')}/configuration",
-            {"collection_id": _cid(collection_id), "user_id": user_id})
+            {"collection_id": _cid(collection_id), **scope})
         if not isinstance(current, dict) or current.get("error"):
             return _u(current)
         if (current.get("configuration") or {}).get("strategy") != "posterior_sampling":
@@ -3551,7 +3618,7 @@ async def hebbrix_choose_action(
             "mode": mode,
             "exploration_rate": explore,
             "collection_id": _cid(collection_id),
-            "user_id": user_id,
+            **scope,
             "idempotency_key": idempotency_key,
             "evidence_manifest": evidence_manifest,
             "behavior_probabilities": behavior_probabilities,
@@ -3571,14 +3638,36 @@ async def hebbrix_choose_action(
             "used_baseline": data.get("used_baseline"),
             "reason": data.get("reason"),
             "policy_version": data.get("policy_version"),
-            "selection_contract": data.get("selection_contract"),
+            "selection_contract": _selection_summary(data.get("selection_contract")),
             "behavior_probabilities": data.get("behavior_probabilities"),
             "configured_evidence": data.get("configured_evidence"),
+            # What this situation's own outcomes say, action by action, with a
+            # one-line summary to put in the agent's prompt (API 1.4.69).
+            **{key: data[key] for key in ("situation_evidence", "context_read_as", "warnings")
+               if data.get(key)},
             "authorization_granted": False,
             "replayed": data.get("replayed", False),
             "next": "independently authorize any external action, then report its actual outcome",
         }
     )
+
+
+# The selection contract is an audit record (about 4 KB, most of it the
+# learner's full explanation and inputs). A model needs which rule served the
+# decision, what it believes is best and why, the baseline, the permitted
+# actions and any alert or guarantee; GET /v1/learning/decisions/{id} keeps the
+# whole record.
+_SELECTION_SUMMARY_KEYS = (
+    "rule", "believed_best", "baseline", "permitted_actions", "alerts", "guardrails",
+    "conservative_guarantee", "budget",
+)
+
+
+def _selection_summary(contract: Any) -> Any:
+    if not isinstance(contract, dict):
+        return contract
+    return {key: contract[key] for key in _SELECTION_SUMMARY_KEYS
+            if contract.get(key) not in (None, [], {})}
 
 
 @mcp.tool(annotations=_OVERWRITE_TOOL)
@@ -3591,11 +3680,14 @@ async def hebbrix_report_outcome(
     final: bool = True,
     correction: bool = False,
     idempotency_key: Optional[str] = None,
+    executed_action: Optional[str] = None,
+    note: Optional[str] = None,
 ) -> dict[str, Any]:
     """Report the real result of a hebbrix_choose_action decision: success=true/false
     or reward in [-1, 1] (custom metrics need REST setup). final=false: early
     signal; correction=true: replace earlier evidence, no double counting. Retrying
-    with the same idempotency_key is safe.
+    with the same idempotency_key is safe. executed_action: the action actually
+    taken, when it differs from the chosen one (the outcome is credited to it).
     """
     decision_id = str(decision_id or "").strip()
     if not decision_id:
@@ -3618,6 +3710,12 @@ async def hebbrix_report_outcome(
     prefix = str(idempotency_key or "").strip() or None
     if prefix and len(prefix) > 120:
         return _fail("idempotency_key must be at most 120 characters")
+    executed = str(executed_action).strip() if executed_action is not None else None
+    if executed is not None and not _LEARNING_ACTION.fullmatch(executed):
+        return _fail("executed_action must be a 1-160 character action key")
+    note = str(note).strip() if note is not None else None
+    if note is not None and not 1 <= len(note) <= 2000:
+        return _fail("note must be 1-2000 characters")
     source = "correction" if correction else "explicit"
     typed_metrics: list[tuple[str, float]] = []
     if success is not None:
@@ -3657,6 +3755,8 @@ async def hebbrix_report_outcome(
         "reward": None,
         "success": None,
         "idempotency_key": prefix,
+        "executed_action_key": executed,
+        "note": note,
     }
     data = await _post(f"/learning/decisions/{quote(decision_id, safe='')}/outcomes", body)
     if not isinstance(data, dict) or "error" in data:
@@ -3671,6 +3771,8 @@ async def hebbrix_report_outcome(
             "evidence_revision": data.get("evidence_revision"),
             "replayed": data.get("replayed", False),
             "learned": data.get("evidence_revision", 0) > 0,
+            **({"executed_action_key": data["executed_action_key"]}
+               if data.get("executed_action_key") else {}),
         }
     )
 
@@ -3696,10 +3798,9 @@ async def hebbrix_learning_insights(
     scope, scope_error = _learning_scope(user_id)
     if scope_error:
         return scope_error
-    user_id = scope.get("user_id")
     params: dict[str, Any] = {
         "collection_id": _cid(collection_id),
-        "user_id": user_id,
+        **scope,
         "action_key": actions or None,
         "context": json.dumps(context, separators=(",", ":"), sort_keys=True)
         if context
@@ -3725,7 +3826,7 @@ async def hebbrix_learning_insights(
             f"/learning/policies/{quote(policy_key, safe='')}/evaluate",
             {
                 "collection_id": _cid(collection_id),
-                "user_id": user_id,
+                **scope,
                 "limit": 500,
             },
         )
@@ -3737,20 +3838,20 @@ async def hebbrix_learning_insights(
 async def hebbrix_configure_policy(policy_key: str, configuration: dict[str, Any],
     expected_revision: int = 0, user_id: Optional[str] = None,
     collection_id: Optional[str] = None) -> dict[str, Any]:
-    """ONLY on the owner's explicit instruction: change a policy's risk, priors or
-    window. configuration.actions: by action id, with description and target; high
-    risk (default) never explores or earns ACT. expected_revision: compare-and-swap
-    (0 = create); never retry a conflict blindly. Not a permission.
+    """ONLY on the owner's explicit instruction: change a policy's risk tiers, priors
+    or learning window. configuration.actions (required): by action key, with
+    description, target and risk_tier; high (default) never explores or earns ACT.
+    expected_revision: compare-and-swap (0 = create); never retry a conflict
+    blindly. Not a permission.
     """
     if not _LEARNING_KEY.fullmatch(policy_key):
         return _fail("invalid policy_key")
     scope, scope_error = _learning_scope(user_id)
     if scope_error:
         return scope_error
-    user_id = scope.get("user_id")
     return _u(await _put(f"/learning/policies/{quote(policy_key, safe='')}/configuration",
         dict(configuration=configuration, expected_revision=expected_revision,
-             collection_id=_cid(collection_id), user_id=user_id)))
+             collection_id=_cid(collection_id), **scope)))
 
 
 @mcp.tool(annotations=_OVERWRITE_TOOL)
@@ -3758,19 +3859,19 @@ async def hebbrix_setup_policy(policy_key: str, context_schema: dict[str, Any],
     actions: dict[str, Any], user_id: Optional[str] = None,
     collection_id: Optional[str] = None) -> dict[str, Any]:
     """ONLY on the owner's explicit instruction: atomically create a policy and context
-    schema. The owner sets each action's description, target and risk; only
-    explicitly low-risk exploration_allowed actions learn. Never resets history or
-    grants permission.
+    schema ({version, fields: {name: {values: [...]}}}). actions: {key: {description,
+    target, risk_tier: low|medium|high, exploration_allowed}}; only low-risk
+    exploration_allowed actions learn by trying. Never resets history or grants
+    permission.
     """
     if not _LEARNING_KEY.fullmatch(policy_key):
         return _fail("invalid policy_key")
     scope, scope_error = _learning_scope(user_id)
     if scope_error:
         return scope_error
-    user_id = scope.get("user_id")
     return _u(await _post(f"/learning/policies/{quote(policy_key, safe='')}/setup",
-        dict(context_schema=context_schema, configuration={"actions":actions},
-            collection_id=_cid(collection_id), user_id=user_id)))
+        dict(context_schema=_context_schema(context_schema), configuration={"actions": actions},
+            collection_id=_cid(collection_id), **scope)))
 
 
 @mcp.tool(annotations=_READ_TOOL)
@@ -3784,26 +3885,42 @@ async def hebbrix_learning_report(policy_key: str, days: int = 7,
     scope, scope_error = _learning_scope(user_id)
     if scope_error:
         return scope_error
-    user_id = scope.get("user_id")
     return _u(await _get(f"/learning/policies/{quote(policy_key, safe='')}/report",
-        dict(days=days, collection_id=_cid(collection_id), user_id=user_id)))
+        dict(days=days, collection_id=_cid(collection_id), **scope)))
 
 
 @mcp.tool(annotations=_OVERWRITE_TOOL)
 async def hebbrix_context_schema(policy_key: str, context_schema: dict[str, Any],
     user_id: Optional[str] = None, collection_id: Optional[str] = None) -> dict[str, Any]:
     """On the owner's instruction, enroll an immutable context schema before a policy's
-    first decision: {name: {values: [...], required: true}}. Unknown values fail
-    closed. Never use ticket ids as categories or replace it after seeing outcomes.
+    first decision: {version, fields: {name: {values: [...], required: true}}}.
+    Unknown values fail closed. Never use ticket ids as categories or replace it
+    after seeing outcomes.
     """
     if not _LEARNING_KEY.fullmatch(policy_key):
         return _fail("invalid policy_key")
     scope, scope_error = _learning_scope(user_id)
     if scope_error:
         return scope_error
-    user_id = scope.get("user_id")
     return _u(await _put(f"/learning/policies/{quote(policy_key, safe='')}/context-schema",
-        dict(context_schema=context_schema, collection_id=_cid(collection_id), user_id=user_id)))
+        dict(context_schema=_context_schema(context_schema), collection_id=_cid(collection_id),
+             **scope)))
+
+
+def _context_schema(schema: Any) -> Any:
+    """The API's context schema is {version, fields: {name: field}}. 0.5.17's
+    tool descriptions documented the bare field map, which the API refuses
+    (422: version and fields required); a bare map of field definitions is
+    enrolled as version v1."""
+    if (
+        isinstance(schema, dict)
+        and schema
+        and "fields" not in schema
+        and "version" not in schema
+        and all(isinstance(field, dict) for field in schema.values())
+    ):
+        return {"version": "v1", "fields": schema}
+    return schema
 
 
 @mcp.tool(annotations=_READ_TOOL)
@@ -3817,9 +3934,8 @@ async def hebbrix_policy_advice(policy_key: str, context: Optional[dict[str, Any
     scope, scope_error = _learning_scope(user_id)
     if scope_error:
         return scope_error
-    user_id = scope.get("user_id")
     return _u(await _get(f"/learning/policies/{quote(policy_key, safe='')}/advice",
-        dict(context=json.dumps(context or {}), collection_id=_cid(collection_id), user_id=user_id)))
+        dict(context=json.dumps(context or {}), collection_id=_cid(collection_id), **scope)))
 
 
 @mcp.tool(annotations=_READ_TOOL)
