@@ -40,6 +40,7 @@ Works with Claude Desktop, Claude Code, Cursor, Cline, Continue, and any other M
 
 | MCP package | Hosted/API contract | Tool surface | Migration |
 |---|---|---:|---|
+| 0.5.18 | Hebbrix API 1.4.69 / search-safety-v1 | 38 | Works with only `HEBBRIX_API_KEY` set; fixes for the 1.4.69 API: outcome-learning setup, profile, graph readiness and timelines, timeouts and safe retries of writes; search `fast` and `include_history`; pinned scope on procedures, learning and the profile |
 | 0.5.17 | Hebbrix API 1.4 / search-safety-v1 | 38 | Search-first tool guidance; the tool list costs about half the tokens (same tools and arguments) |
 | 0.5.16 | Hebbrix API 1.4 / search-safety-v1 | 38 | Documentation only: binding each end user's scope, with hosted and local examples |
 | 0.5.15 | Hebbrix API 1.4 / search-safety-v1 | 38 | End-user scope, readiness answer gate, supporting-passage citations, one `isError` rule, fail-closed envelope validation, working extraction defaults |
@@ -167,8 +168,7 @@ Get an API key at [hebbrix.com/dashboard/api-keys](https://www.hebbrix.com/dashb
       "command": "uvx",
       "args": ["hebbrix-mcp"],
       "env": {
-        "HEBBRIX_API_KEY": "mem_sk_...",
-        "HEBBRIX_COLLECTION_ID": "your-default-collection-uuid"
+        "HEBBRIX_API_KEY": "mem_sk_..."
       }
     }
   }
@@ -202,7 +202,9 @@ claude mcp add hebbrix -- uvx hebbrix-mcp
 Point your MCP servers config at the `uvx hebbrix-mcp` command (stdio). Same shape as above. Set `HEBBRIX_API_KEY` in `env` to skip agent mode.
 </details>
 
-The env var always wins over saved agent-mode credentials.
+The env var always wins over saved agent-mode credentials. With only
+`HEBBRIX_API_KEY` set, tools use the key's default collection (the API's
+`GET /v1/collections/default`); set `HEBBRIX_COLLECTION_ID` to use another one.
 
 ### Environment variables
 
@@ -211,7 +213,7 @@ All optional. With nothing set, the server starts in agent mode.
 | Variable | Default | Purpose |
 |---|---|---|
 | `HEBBRIX_API_KEY` | *(agent mode mints one)* | Your Hebbrix bearer token |
-| `HEBBRIX_COLLECTION_ID` | *(agent mode sets one)* | Default collection for writes/reads |
+| `HEBBRIX_COLLECTION_ID` | *(the key's default collection)* | Default collection for writes/reads |
 | `HEBBRIX_API_BASE` | `https://api.hebbrix.com/v1` | API endpoint override |
 | `HEBBRIX_CONFIG` | `~/.hebbrix/config.json` | Where agent-mode credentials are saved |
 | `HEBBRIX_MCP_HOST` | `127.0.0.1` | Bind host (HTTP transports) |
@@ -220,6 +222,7 @@ All optional. With nothing set, the server starts in agent mode.
 | `HEBBRIX_MCP_ACCOUNTLESS` | off | Hosted mode: mint a bounded guest identity on unauthenticated `initialize` |
 | `HEBBRIX_USER_ID` / `HEBBRIX_AGENT_ID` / `HEBBRIX_RUN_ID` | *(none)* | Pin the end-user / agent / run scope of a local server; tool arguments cannot change it |
 | `HEBBRIX_EXTRACTION_POLL_SECONDS` | `20` (max 25) | How long `hebbrix_remember(extract=True)` waits for its extraction job and search readiness |
+| `HEBBRIX_UPSTREAM_TIMEOUT_SECONDS` | `50` (5-300) | Read timeout of one API call. Keep it above the API's longest bounded wait (30 s for a write with `wait_for_index`) and below your host's tool-call timeout |
 | `HEBBRIX_MCP_SESSION_SECRET` | *(required for accountless)* | HMAC secret for stateless Secure guest cookies |
 | `HEBBRIX_MCP_INTERNAL_SECRET` | *(required for accountless)* | HMAC trust bridge for original-client signup throttling |
 
@@ -251,6 +254,9 @@ is typed `[T, "null"]`; they accept exactly the values the full schemas do.
     - `query` (string, required), `limit` (int, optional), `collection_id` (string, optional)
     - `user_id`, `agent_id`, `run_id` (string, optional): search one end user / agent / run (required for a collection holding end-user data)
     - `min_score` (float, default 0.0): drop weak matches — zero-relevance padding is always dropped; raise this to filter noise so you don't pay tokens for it.
+    - `fast` (bool, default false): skip the API's answer verification (about 0.1 s instead of about 1 s). Fast rows are unverified, so they come back as `candidates`, never as answerable `results`; use it to browse or to check whether anything is stored.
+    - `include_history` (bool, default false): also return values that were replaced or ended, as `history` rows (`content`, `valid_until`, `superseded_by`); current answers never include them.
+    - Unverified matches (the API's `low_confidence` rows) are returned as `candidates` with a note that they are leads to check, not facts to state.
     - When the API returns only uncalibrated nearest-neighbour candidates with no lexical anchor, the adapter verifies them with calibrated retrieval before returning them.
     - Results carry the readiness fields and `answer_gate` described in [Answer readiness](#answer-readiness-and-strict-gating).
 - `hebbrix_get` - Fetch one memory by id, with metadata. `user_id` / `agent_id` / `run_id` / `collection_id` require the memory to belong to that exact scope.
@@ -261,8 +267,10 @@ is typed `[T, "null"]`; they accept exactly the values the full schemas do.
 
 All memory tools above, `hebbrix_export`, `hebbrix_import` and `hebbrix_graph_status`
 accept `user_id`, `agent_id` and `run_id`; the graph read tools and
-`hebbrix_confidence` accept `user_id` (graph data is attributed to end users, not
-agents or runs).
+`hebbrix_confidence` accept `user_id`. A pinned agent or run is applied to
+`hebbrix_entity_timeline`, `hebbrix_graph_query` and `hebbrix_contradictions` (an
+API that cannot narrow the graph that way refuses with `unsupported_graph_scope`);
+`hebbrix_search_entities` and `hebbrix_confidence` refuse a pinned agent or run.
 - `hebbrix_mark_used` - Reinforce a memory you actually used (`helpful=True` strengthens it, `False` weakens it) so recall improves over time.
 - `hebbrix_export` - Export a whole collection (memories + graph entities + profile) as JSON or Markdown, in one call.
 - `hebbrix_import` - The inverse of export: import a list of facts, an export JSON, or notes/markdown into a collection (restore a backup, migrate, or seed from `CLAUDE.md`).
@@ -270,9 +278,9 @@ agents or runs).
 **Knowledge graph** — Hebbrix automatically extracts entities and relationships from the memories you write, on **every tier including agent mode**, so all the graph *reads* below (entities, timelines, traversal, contradictions) work in agent mode too. Only explicit graph *write* / inference operations require a Pro plan.
 
 - `hebbrix_search_entities` - List known entities (people, orgs, tools, places).
-- `hebbrix_entity_timeline` - What was true about an entity, and when.
+- `hebbrix_entity_timeline` - What was true about an entity, and when: `events` with `content`, `valid_from`, `valid_until` and `superseded_by`, oldest first.
 - `hebbrix_graph_query` - Traverse relationships out from a named entity; pass a `timestamp` for point-in-time truth. Results are trimmed (from/to/type/valid_from), not raw backend payloads. (Free-text questions: use `hebbrix_ask`.)
-- `hebbrix_graph_status` - Check one memory's asynchronous graph readiness, optionally polling for up to 30 seconds. Readiness comes from durable, source-revision-bound delivery acknowledgements—not elapsed time, search readiness, or an empty graph query. It distinguishes successful enrichment with no related facts from a still-processing, failed, or temporarily unreadable graph.
+- `hebbrix_graph_status` - Check one memory's asynchronous graph readiness, optionally polling for up to 30 seconds. Readiness comes from durable, source-revision-bound delivery acknowledgements—not elapsed time, search readiness, or an empty graph query. It distinguishes successful enrichment with no related facts from a still-processing, failed, or temporarily unreadable graph. When ready, its `graph_check` reports `entity_relationship_count` (relationships of the memory's entities) or `related_memory_count` (neighbouring memories), whichever the API returns; one is never reported as the other.
 - `hebbrix_contradictions` - Surface facts that conflict with each other.
 
 **Procedural memory**
@@ -282,6 +290,11 @@ agents or runs).
 - `hebbrix_update_procedure` - Update mutable fields; ownership scope is immutable.
 - `hebbrix_execute_procedure` - Execute a procedure and record the execution.
 - `hebbrix_delete_procedure` - Idempotently delete a procedure and its executions. The API returns the same 204 for deleted, absent, and foreign-tenant IDs so the tool cannot reveal another tenant's identifier.
+
+In a session with a pinned `user_id` / `agent_id`, procedure tools apply that
+scope: lists show only the pinned scope's procedures (`withheld_out_of_scope`
+counts the others), and get, update, execute and delete answer not found for a
+procedure of another scope.
 
 **October 2 follow-up:** the setup/report tools, automatic v2 selection,
 decision proposal priors and structured paraphrase matching below require the
@@ -311,13 +324,15 @@ or automatic execution is established. These tools never grant permission.
   `adaptive_exploration`. `evidence_manifest` links supporting memory IDs;
   relevance feedback is not an outcome.
 - `hebbrix_setup_policy` - Atomically enroll context and configure a new policy.
-  Requires owner-declared action risk and exploration permission; cannot reset
-  an existing policy. Unknown/high-risk actions remain conservative.
+  Requires owner-declared action risk (`risk_tier`: `low`, `medium` or `high`)
+  and exploration permission (`exploration_allowed`); cannot reset an existing
+  policy. Unknown/high-risk actions remain conservative.
 - `hebbrix_learning_report` - Read a bounded scoped weekly report of observed
   leaders and recorded evidence-readiness transitions. Current adaptive-policy
   uplift is not identified; descriptive action rates are not causal lift.
 - `hebbrix_context_schema` - Enroll the immutable declared context before the
-  first decision. Fields use `{name: {values: [...], required: true}}`. Optional
+  first decision. The schema is `{version, fields: {name: {values: [...],
+  required: true}}}`; a bare field map is sent as version `v1`. Optional
   backoff never drops required fields. Only change contracts on owner instruction.
 - `hebbrix_configure_policy` - Revision-checked configuration of strategy, bounded
   priors, decay, window and action risk. Requires explicit owner instruction;
@@ -328,7 +343,17 @@ or automatic execution is established. These tools never grant permission.
 - `hebbrix_report_outcome` - Close that decision loop later with `success`, a
   bounded reward, or configured business metrics. Corrections replace prior
   evidence instead of double-counting it. Reusing an `idempotency_key` is safe;
-  reusing it with a different report is rejected.
+  reusing it with a different report is rejected. If a different action than the
+  chosen one was carried out, pass it as `executed_action` so the outcome is
+  credited to it; `note` keeps a short free-text explanation.
+
+`hebbrix_choose_action` returns the chosen action, the receipt and a short
+`selection_contract` (the rule used, the believed best and baseline actions, the
+permitted actions, alerts and guardrails), plus `situation_evidence` (how often
+each action worked in this context). The outcome-learning tools accept
+`user_id` and `agent_id`; a policy configured for a user is not the policy of
+that user's agent, which answers `policy_not_configured_for_scope` until it is
+set up.
 - `hebbrix_learning_insights` - Inspect posterior probabilities, credible
   intervals, effective evidence, and optional chronological-holdout policy
   readiness checks for one customer policy.
@@ -344,7 +369,7 @@ as a write-only password field and is never logged or returned by this server.
 MCP hosts still control their own tool-call history, so configure the host to
 redact secret inputs if it persists conversation or tracing data.
 
-The server also exposes a `hebbrix://profile` resource and a `context` prompt that inject the user's compiled profile.
+The server also exposes a `hebbrix://profile` resource and a `context` prompt that inject the user's compiled profile: the session's collection and, when pinned, that end user's (and agent's) profile.
 
 ## End users, scope and authorization
 
@@ -385,8 +410,8 @@ In detail:
   `X-Hebbrix-Agent-Id` / `X-Hebbrix-Run-Id` request headers for a hosted one. A
   tool argument that differs from a pinned value is refused (`error_code:
   scope_pinned`), and a tool that cannot be narrowed to a pinned field refuses
-  rather than read wider (`unsupported_scope`; Outcome Memory tools apply only
-  `user_id`, which is their only scope dimension).
+  rather than read wider (`unsupported_scope`; outcome-learning tools apply
+  `user_id` and `agent_id`, never `run_id`).
 - **Memory IDs are not secrets.** Any holder of the account key can fetch any of
   the account's memories by ID; pass the scope to `hebbrix_get` to require that
   the memory belongs to it, and never treat an ID as a capability.
@@ -608,6 +633,21 @@ whenever:
 
 Contradictions and contract violations are `malformed_evidence_receipt` (an MCP
 error); abstentions are not errors.
+
+Errors that can be retried say so. `retryable: true` marks a 408, 425, 429 or
+5xx answer and an API refusal for capacity (`503 overloaded`), with
+`retry_after_seconds` when the API sent `Retry-After`. When the API did not
+answer, `error_code` is `upstream_timeout`, `upstream_unreachable` or
+`upstream_connection_lost`. For a write the API may already have applied, the
+error adds `outcome_unknown: true`: memory writes, batches, decisions and
+procedure creation and execution carry an `Idempotency-Key`, and repeating the
+same call within 15 minutes reuses it, so the API applies the write once. A
+request that never reached the API is retried once automatically, as is a read
+or a keyed write whose connection dropped. Searches, `hebbrix_ask`, graph queries
+and policy evaluations only read: when they time out, nothing was changed, and
+`next_action` points to `hebbrix_search` with `fast=true`. `hebbrix_ask` answers
+within one read deadline: after a timed-out reasoning call it returns the error
+instead of starting its retrieval fallback.
 
 ## Make Hebbrix the agent's memory
 

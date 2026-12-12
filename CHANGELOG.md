@@ -1,5 +1,64 @@
 # Changelog
 
+## 0.5.18 — 2026-12-12
+
+Tested end to end against the Hebbrix API 1.4.69 contract and the memory
+engine behind new accounts, over stdio and hosted HTTP. Same 38 tools;
+`hebbrix_search` and `hebbrix_report_outcome` gained arguments.
+
+- **Works with only `HEBBRIX_API_KEY` set.** The documented Claude Code and
+  Cursor setup had no collection, so every memory tool failed with "no
+  collection_id is available". A local server now uses the key's default
+  collection, as the hosted server already did; a rejected key is named as the
+  cause.
+- **Timed-out writes are safe to repeat.** A write that waits for indexing can
+  take the API 30 s, which was also the MCP's read timeout: a stored memory came
+  back as an empty error and the agent stored it again. The read timeout is now
+  50 s (`HEBBRIX_UPSTREAM_TIMEOUT_SECONDS`); creating writes carry an
+  `Idempotency-Key` that is reused when the same call is repeated within 15
+  minutes, so the API stores it once; a request that never reached the API is
+  retried once. Transport failures are structured errors (`upstream_timeout`,
+  `upstream_unreachable`, `upstream_connection_lost`) with `retryable` and, for
+  writes, `outcome_unknown`; 429/5xx and capacity refusals say `retryable` with
+  `retry_after_seconds`. A search or ask that times out says nothing was
+  changed and points to `fast=true`; `hebbrix_ask` no longer runs its fallback
+  search after a timed-out reasoning call, which took the call past the 60 s
+  many hosts allow.
+- **Search.** `fast=true` uses the API's fast path; `include_history=true`
+  returns values a correction replaced, as `history` with `valid_until` and
+  `superseded_by`. Unverified matches, which were dropped (a fast search
+  returned nothing), come back as `candidates`, never as answerable results.
+  Result rows carry `value_conflicts` and `values` when present.
+- **Outcome learning.** `hebbrix_setup_policy` and `hebbrix_context_schema`
+  documented a context schema shape the API refuses (422); they now document
+  `{version, fields}` and send a bare field map as version `v1`. The action
+  field is `risk_tier`, not `risk`. `hebbrix_choose_action` returns
+  `situation_evidence` and a short `selection_contract` instead of the 4 KB
+  audit record. `hebbrix_report_outcome` takes `executed_action` and `note`.
+  Learning tools apply a pinned `agent_id`.
+- **Pinned scope.** Procedure tools in a session pinned to an end user read and
+  changed every user's procedures; they now apply the pin and answer not found
+  for other scopes. `hebbrix_log_decision` records the pinned user and agent.
+  The `hebbrix://profile` resource and `context` prompt read the pinned user's
+  profile in the session's collection. Extraction jobs are polled in the scope
+  they were written in. Graph query, timeline and contradictions apply a pinned
+  agent or run.
+- **Graph and history.** `hebbrix_graph_status` read the memory engine's
+  complete receipt as not ready; it now reads readiness from either engine, and
+  counts entity relationships and neighbouring memories as what they are.
+  `hebbrix_entity_timeline` and `hebbrix_history` return each version's content,
+  state and validity instead of whole storage rows (about a third of the size).
+- **Profile.** The profile resource showed "(none yet)" for the memory engine's
+  flat `facts` list; it now shows it.
+- `hebbrix_execute_procedure` keeps the `execution_id` on both engines.
+- **Dependencies.** `mcp` 1.30.0 (CVE-2026-59951: a stateful streamable-HTTP
+  server never expired sessions; the hosted server runs stateless; the other
+  four advisories cover SDK client and auth features this server does not use),
+  `certifi` 2026.11.20; dev-only `filelock` and `msgpack` upgrades. `pip-audit`
+  is clean.
+- Tests: every request each tool sends is checked against the 1.4.69 OpenAPI
+  contract (`tests/test_api_contract.py`), plus regression tests for each fix.
+
 ## 0.5.17 — 2026-11-17
 
 Same 38 tools and the same argument names; what the model reads changed.

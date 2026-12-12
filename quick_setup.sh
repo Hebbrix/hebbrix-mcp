@@ -84,8 +84,7 @@ cat <<EOF
     "hebbrix": {
       "command": "$SERVER_BIN",
       "env": {
-        "HEBBRIX_API_KEY": "your_key_here",
-        "HEBBRIX_COLLECTION_ID": "your_default_collection_uuid"
+        "HEBBRIX_API_KEY": "your_key_here"
       }
     }
   }
