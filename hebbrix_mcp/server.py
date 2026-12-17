@@ -3390,7 +3390,7 @@ async def hebbrix_confidence(query: str, collection_id: Optional[str] = None,
 async def hebbrix_ask(
     question: str,
     collection_id: Optional[str] = None,
-    include_graph: bool = True,
+    include_graph: Optional[bool] = None,
     user_id: Optional[str] = None,
     agent_id: Optional[str] = None,
     run_id: Optional[str] = None,
@@ -3398,15 +3398,36 @@ async def hebbrix_ask(
     """Answer a question from memory in one call: searches, synthesizes, cites memory
     ids. Same answer_gate rule as hebbrix_search; a truncated citation names the
     hebbrix_get call for the full text. Fails closed (no citations) if reasoning is
-    unavailable.
+    unavailable. include_graph: deprecated, no effect.
     """
+    out = await _ask(question, collection_id, user_id, agent_id, run_id)
+    if include_graph is not None and isinstance(out, dict):
+        # The reasoning API has no graph option (its request model refuses
+        # unknown fields), so the argument is kept for compatibility, never
+        # forwarded, and the answer says it was ignored.
+        out["ignored_arguments"] = {"include_graph": INCLUDE_GRAPH_IGNORED}
+    return out
+
+
+INCLUDE_GRAPH_IGNORED = (
+    "deprecated and has no effect: the reasoning API has no graph option, so answers "
+    "are the same with or without it"
+)
+
+
+async def _ask(
+    question: str,
+    collection_id: Optional[str],
+    user_id: Optional[str],
+    agent_id: Optional[str],
+    run_id: Optional[str],
+) -> dict[str, Any]:
     cid = _cid(collection_id)
     if not cid:
         return _no_collection()
     scope, scope_error = _scope(user_id, agent_id, run_id)
     if scope_error:
         return scope_error
-    del include_graph  # graph/profile data cannot bypass the reasoning receipt
     r = await _post("/search/reason", {"query": question, "collection_id": cid, **scope})
     reasoning_failure, reason = _envelope_verdict(r, rows_key="sources", answer_key="answer")
     upstream = r if isinstance(r, dict) else {}
