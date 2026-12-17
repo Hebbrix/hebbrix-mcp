@@ -7,9 +7,9 @@ operations derived from the API's OpenAPI document (regenerate it from
 docs/api/openapi.json when the API changes):
 
 * the method and path are a declared operation;
-* a JSON body sent to a model that refuses unknown fields (the 1.4.69 gateway
-  answers 422 extra_forbidden) carries only declared fields, and all required
-  ones;
+* a JSON body sent to a model that refuses unknown fields (the gateway answers
+  422 extra_forbidden) carries only declared fields, and all required ones, and
+  an enum field (or a list of them) only declared values;
 * every query parameter is declared, except the scope constraints listed in
   ENGINE_SCOPE_PARAMS: routes the memory engine narrows by scope (its request
   scope reads them) while the other engine's declaration has none. Where that
@@ -97,7 +97,7 @@ CALLS: list[tuple[str, dict[str, Any]]] = [
     ("hebbrix_execute_procedure", {"procedure_id": "p-1", "input_state": {"s": 1}, "parameters": {"p": 2}}),
     ("hebbrix_delete_procedure", {"procedure_id": "p-1"}),
     ("hebbrix_search", {"query": "Where does Robin live?", "min_score": 0.3, "fast": True,
-                        "include_history": True}),
+                        "include_history": True, "memory_types": ["rule", "procedure"]}),
     ("hebbrix_get", {"memory_id": "m-1"}),
     ("hebbrix_update", {"memory_id": "m-1", "content": "Robin lives in Porto.", "importance": 0.7}),
     ("hebbrix_forget", {"memory_id": "m-1"}),
@@ -110,7 +110,7 @@ CALLS: list[tuple[str, dict[str, Any]]] = [
     ("hebbrix_graph_status", {"memory_id": "m-1"}),
     ("hebbrix_confidence", {"query": "Should I refund?", "policy_key": "support.reply",
                             "action_key": "refund", "context": {"tier": "gold"}}),
-    ("hebbrix_ask", {"question": "Where does Robin live?"}),
+    ("hebbrix_ask", {"question": "Where does Robin live?", "include_graph": True}),
     ("hebbrix_mark_used", {"memory_id": "m-1", "helpful": True, "query": "q"}),
     ("hebbrix_log_decision", {"description": "Refunded", "outcome": "success", "decision_type": "refund"}),
     ("hebbrix_choose_action", {"policy_key": "support.reply", "actions": ["short", "long"],
@@ -185,6 +185,11 @@ def _body_problems(where: str, body: dict[str, Any], contract: dict[str, Any]) -
         problems.append(f"{where}: refused fields {unknown}")
     if missing := sorted(set(contract["required"]) - set(body)):
         problems.append(f"{where}: missing required {missing}")
+    for name, values in contract.get("enums", {}).items():
+        sent = body.get(name)
+        sent = sent if isinstance(sent, list) else [] if sent is None else [sent]
+        if bad := sorted({str(v) for v in sent} - set(values)):
+            problems.append(f"{where}: {name} values not declared {bad}")
     for name, nested in contract.get("nested", {}).items():
         if isinstance(body.get(name), dict):
             problems += _body_problems(f"{where} .{name}", body[name], nested)
@@ -217,3 +222,14 @@ def test_the_check_catches_drift(recorded):
     assert any("undeclared query ['agent_id']" in p for p in _check(query))
     unknown = httpx.Request("POST", "http://api.test/v1/no-such-route", json={})
     assert any("is not an operation" in p for p in _check(unknown))
+    kinds = httpx.Request("POST", "http://api.test/v1/search",
+                          json={"query": "q", "memory_types": ["rule", "lesson"]})
+    assert any("memory_types values not declared ['lesson']" in p for p in _check(kinds))
+    graph = httpx.Request("POST", "http://api.test/v1/search/reason",
+                          json={"query": "q", "include_graph": True})
+    assert any("refused fields ['include_graph']" in p for p in _check(graph))
+
+
+def test_the_tools_offer_exactly_the_apis_memory_types():
+    (search,) = [op for op in CONTRACT["operations"] if (op["method"], op["path"]) == ("POST", "/v1/search")]
+    assert sorted(S.MEMORY_TYPES) == search["body"]["enums"]["memory_types"]
