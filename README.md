@@ -40,6 +40,7 @@ Works with Claude Desktop, Claude Code, Cursor, Cline, Continue, and any other M
 
 | MCP package | Hosted/API contract | Tool surface | Migration |
 |---|---|---:|---|
+| 0.5.19 | Hebbrix API 1.4.72 / search-safety-v1 | 38 | A closest-match search miss is an abstention (`unknown_fact`, related memories as context), not an error; rows keep `entity_match`, `applies_to` and `memory_type`; search `memory_types`; `include_graph` on ask is reported as ignored; `end_user_scope_required` is a typed error naming `user_id` (see the changelog) |
 | 0.5.18 | Hebbrix API 1.4.69 / search-safety-v1 | 38 | Works with only `HEBBRIX_API_KEY` set; fixes for the 1.4.69 API: outcome-learning setup, profile, graph readiness and timelines, timeouts and safe retries of writes; search `fast` and `include_history`; pinned scope on procedures, learning and the profile. An agent-pinned session now has its own learning policies (see the changelog) |
 | 0.5.17 | Hebbrix API 1.4 / search-safety-v1 | 38 | Search-first tool guidance; the tool list costs about half the tokens (same tools and arguments) |
 | 0.5.16 | Hebbrix API 1.4 / search-safety-v1 | 38 | Documentation only: binding each end user's scope, with hosted and local examples |
