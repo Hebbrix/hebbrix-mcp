@@ -402,10 +402,13 @@ In detail:
   applies them exactly: writes are stored under them; search, ask, list and export
   return only that scope; ID-addressed tools (`hebbrix_get`, `hebbrix_update`,
   `hebbrix_forget`, `hebbrix_history`, `hebbrix_graph_status`) return not found
-  unless the memory belongs to it. A collection that holds end-user data refuses
-  an unscoped read (`HTTP 400 end_user_scope_required`, surfaced as an MCP error):
-  a collection alone is not a user boundary. A collection with the API's
-  `require_user_id` setting also refuses unscoped ID reads.
+  unless the memory belongs to it. A collection with the API's `require_user_id`
+  setting refuses a read or ID read that names no end user (`HTTP 400
+  end_user_scope_required`); every tool returns that refusal as a typed MCP error
+  (`error_code: end_user_scope_required`, `required_scope: ["user_id"]`, and what
+  to pass or pin), never as an empty result, and the profile prompt and resource
+  say the profile was not read. Turn the setting on for every collection that
+  holds end-user data: a collection alone is not a user boundary.
 - **Your application must bind `user_id` to its own authenticated user.** The
   adapter does not authenticate end users. Never take `user_id` from end-user
   input or let a model choose it. When a model drives the tool calls, pin the

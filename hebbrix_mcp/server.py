@@ -899,6 +899,21 @@ def _fail(message: str, status: Optional[int] = None, **extra: Any) -> dict[str,
     return out
 
 
+# A bare machine code in an error body's "error" field, as Hebbrix Core sends
+# them ({"error": "end_user_scope_required"}): snake_case, never prose.
+_ERROR_CODE = re.compile(r"[a-z][a-z0-9]*(?:_[a-z0-9]+)+")
+END_USER_SCOPE_REQUIRED = "end_user_scope_required"
+
+
+def _scope_guidance() -> str:
+    """What to do about end_user_scope_required, for this server's mode."""
+    pin = ("the X-Hebbrix-User-Id header" if MULTI_TENANT
+           else "HEBBRIX_USER_ID for the session")
+    return ("this collection holds end-user memories, so every call must name one end "
+            "user: pass user_id (the one the memories were written with), or pin it with "
+            f"{pin}. Nothing was read or changed.")
+
+
 def _api_error_fields(r: httpx.Response) -> tuple[Optional[str], Optional[str]]:
     """Read FastAPI, legacy gateway, and nested provider error envelopes."""
 
@@ -909,6 +924,7 @@ def _api_error_fields(r: httpx.Response) -> tuple[Optional[str], Optional[str]]:
 
     code: Optional[str] = None
     message: Optional[str] = None
+    bare_code = False
     pending: list[Any] = [payload]
     visited: set[int] = set()
     while pending:
@@ -922,6 +938,10 @@ def _api_error_fields(r: httpx.Response) -> tuple[Optional[str], Optional[str]]:
         if not isinstance(node, dict):
             continue
         raw_code = node.get("code") or node.get("error_code")
+        bare = node.get("error")
+        if raw_code is None and isinstance(bare, str) and _ERROR_CODE.fullmatch(bare):
+            raw_code = bare  # a bare code is the code, not the message
+            bare_code = code is None
         if raw_code is not None and code is None:
             code = str(raw_code)
         raw_message = node.get("message")
@@ -929,9 +949,11 @@ def _api_error_fields(r: httpx.Response) -> tuple[Optional[str], Optional[str]]:
             message = raw_message.strip()
         for key in ("detail", "error", "message"):
             nested = node.get(key)
-            if isinstance(nested, (dict, str)):
+            if isinstance(nested, (dict, str)) and nested != raw_code:
                 pending.append(nested)
-    if message is None:
+    if message is None and code == END_USER_SCOPE_REQUIRED:
+        message = _scope_guidance()
+    if message is None and not bare_code:
         raw = (getattr(r, "text", "") or "").strip()
         message = raw[:800] or None
     return code, message
@@ -957,7 +979,7 @@ def _err(r: httpx.Response) -> dict[str, Any]:
     # instead") isn't chopped mid-sentence. `status` lets callers branch on the
     # HTTP code (e.g. degrade a tier-gated batch write to sequential on 403).
     code, message = _api_error_fields(r)
-    label = f"{code}: {message}" if code and message else (message or body[:800])
+    label = f"{code}: {message}" if code and message else (message or code or body[:800])
     out: dict[str, Any] = {
         "error": f"HTTP {r.status_code}: {label}",
         "status": r.status_code,
@@ -965,6 +987,10 @@ def _err(r: httpx.Response) -> dict[str, Any]:
     }
     if code:
         out["error_code"] = code
+    if code == END_USER_SCOPE_REQUIRED:
+        out["required_scope"] = ["user_id"]
+        if "user_id" not in label:
+            out["error"] += f" ({_scope_guidance()})"
     # Capacity refusals (503 overloaded, 429) and gateway failures are worth
     # retrying after a pause; say so, with the API's own Retry-After.
     try:
@@ -2870,7 +2896,7 @@ async def hebbrix_search(
     if isinstance(data, dict) and data.get("error"):
         payload["upstream_error"] = data.get("error")
         payload["error"] = data.get("error")
-        for key in ("status", "error_code", "retryable", "retry_after_seconds"):
+        for key in ("status", "error_code", "required_scope", "retryable", "retry_after_seconds"):
             if data.get(key) is not None:
                 payload[key] = data[key]
         if data.get("error_code") == "upstream_timeout" and not fast:
@@ -3440,6 +3466,9 @@ async def _ask(
     # would run past the time hosts give one tool call (often 60 s), so the
     # agent would get the host's timeout instead of this answer.
     reasoning_timed_out = upstream.get("error_code") == "upstream_timeout"
+    # A scope refusal is the request's, not the reasoning service's: a search
+    # with the same scope is refused the same way.
+    scope_refused = upstream.get("error_code") == END_USER_SCOPE_REQUIRED
     if reasoning_failure is not None:
         disabled = (
             "quota_exhausted"
@@ -3454,7 +3483,7 @@ async def _ask(
         # not invent a synthesized answer, but do preserve recall: return the
         # API-verified evidence as an explicitly retrieval-only result. Search's
         # evidence verdict and abstention contract remain the authority.
-        retrieval = None if reasoning_timed_out else await hebbrix_search(
+        retrieval = None if reasoning_timed_out or scope_refused else await hebbrix_search(
             question,
             limit=5,
             collection_id=cid,
@@ -3611,7 +3640,8 @@ async def _ask(
                 ),
                 ok=False,
             )
-            for key in ("status", "error_code", "retryable", "retry_after_seconds"):
+            for key in ("status", "error_code", "required_scope", "retryable",
+                        "retry_after_seconds"):
                 if failed.get(key) is not None:
                     payload[key] = failed[key]
             if reasoning_timed_out:
@@ -4477,12 +4507,22 @@ async def _profile_facts() -> Any:
     return await _get("/profile/facts", {"collection_id": _cid(None), **scope})
 
 
+def _profile_unavailable(data: Any) -> Optional[str]:
+    """Why the profile could not be read, or None when it was. A refused read
+    is never shown as an empty profile."""
+    if not (isinstance(data, dict) and "error" in data):
+        return None
+    if data.get("error_code") == END_USER_SCOPE_REQUIRED:
+        return f"Profile unavailable: {_scope_guidance()}"
+    return "Profile unavailable."
+
+
 @mcp.resource("hebbrix://profile")
 async def profile_resource() -> str:
     """The user's compiled profile (stable preferences + recent facts)."""
     data = await _profile_facts()
-    if isinstance(data, dict) and "error" in data:
-        return "Profile unavailable."
+    if unavailable := _profile_unavailable(data):
+        return unavailable
     return _fence_untrusted(_profile_text(data))
 
 
@@ -4493,7 +4533,7 @@ async def context() -> str:
     return (
         "Before responding, use Hebbrix memory: search it for relevant context, and "
         "remember any new durable facts the user shares.\n\n"
-        + _fence_untrusted(_profile_text(data))
+        + (_profile_unavailable(data) or _fence_untrusted(_profile_text(data)))
     )
 
 
@@ -4933,7 +4973,10 @@ def _cmd_profile(argv: list[str]) -> None:
                               if v and k != "run_id"},
                       headers={"Authorization": f"Bearer {KEY}"}, timeout=15.0)
         if r.status_code >= 400:
-            print("(none yet)")
+            # Never an empty profile for a refused read: say what to set.
+            refused = _api_error_fields(r)[0] == END_USER_SCOPE_REQUIRED
+            print("(profile not loaded: this collection holds end-user memories; set "
+                  "HEBBRIX_USER_ID to the end user's id)" if refused else "(none yet)")
             return
         body = _profile_text(r.json())
         # SessionStart injects this straight into the model's context, so fence it
