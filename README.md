@@ -257,6 +257,7 @@ is typed `[T, "null"]`; they accept exactly the values the full schemas do.
     - `fast` (bool, default false): skip the API's answer verification (about 0.1 s instead of about 1 s). Fast rows are unverified, so they come back as `candidates`, never as answerable `results`; use it to browse or to check whether anything is stored.
     - `include_history` (bool, default false): also return values that were replaced or ended, as `history` rows (`content`, `valid_until`, `superseded_by`); current answers never include them.
     - Unverified matches (the API's `low_confidence` rows) are returned as `candidates` with a note that they are leads to check, not facts to state.
+    - When nothing stored answers but related memories exist (the API's closest-match miss, `grounding.status` `closest_match`), the search is an ordinary abstention: no results, `failure_category: unknown_fact`, `answer_gate.action: say_unknown`. Up to three of the closest memories come back in `related`, with a note that they are context only: never the answer, never evidence, and never to be applied to the asked case.
     - When the API returns only uncalibrated nearest-neighbour candidates with no lexical anchor, the adapter verifies them with calibrated retrieval before returning them.
     - Results carry the readiness fields and `answer_gate` described in [Answer readiness](#answer-readiness-and-strict-gating).
 - `hebbrix_get` - Fetch one memory by id, with metadata. `user_id` / `agent_id` / `run_id` / `collection_id` require the memory to belong to that exact scope.
@@ -628,12 +629,19 @@ whenever:
   `search-safety-v1`);
 - the envelope contradicts itself: evidence beside `no_match`, an answer beside
   `decision_abstained`, `answerable` beside an abstention flag, evidence IDs that
-  are not exactly the returned rows, duplicate or empty IDs, or a non-abstaining
-  response without rows;
+  are not exactly the returned rows (an abstaining search may also return
+  `low_confidence` rows it does not count as evidence), duplicate or empty IDs,
+  or a non-abstaining response without rows;
+- a closest-match miss is not exactly the API's shape: `no_match`,
+  `abstain_recommended` and `answer_status: no_relevant_memory`, no evidence IDs,
+  claims or answer, and at most three rows, each `low_confidence` with
+  `closest_match_not_an_answer`;
 - the API reports its evidence pipeline degraded or verification unavailable.
 
 Contradictions and contract violations are `malformed_evidence_receipt` (an MCP
-error); abstentions are not errors.
+error); abstentions are not errors. When the reasoning API abstains, a failed
+fallback search never turns that ordinary abstention into an error; its category
+is reported in `retrieval_failure_category`.
 
 Errors that can be retried say so. `retryable: true` marks a 408, 425, 429 or
 5xx answer and an API refusal for capacity (`503 overloaded`), with

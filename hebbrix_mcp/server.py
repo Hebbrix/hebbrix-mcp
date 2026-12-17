@@ -2037,6 +2037,14 @@ _EVIDENCE_GROUNDING = frozenset({"supported", "not_applicable"})
 _ABSTAINING_GROUNDING = frozenset(
     {"no_grounded_match", "verification_unavailable", "soft_candidate"}
 )
+# A search miss over related memories (API 1.4.72 and Hebbrix Core): nothing
+# stored answers (no_match, abstain_recommended, answer_status
+# no_relevant_memory), and up to CLOSEST_MATCH_ROWS of the closest related
+# memories come back flagged low_confidence (closest_match_not_an_answer) as
+# context, never as evidence: evidence_ids and evidence_claims stay empty.
+CLOSEST_MATCH_STATUS = "closest_match"
+CLOSEST_MATCH_REASON = "closest_match_not_an_answer"
+CLOSEST_MATCH_ROWS = 3
 _ABSTENTION_FLAGS = ("no_match", "abstain_recommended", "decision_abstained")
 # The API's degradations of coverage, not of evidence: accepted memories of the
 # scope are not searchable yet, but every returned row went through the full
@@ -2067,6 +2075,45 @@ def _evidence_degraded(data: Any) -> bool:
     return not (named and named <= _COVERAGE_ONLY_DEGRADATIONS)
 
 
+def _closest_match_problem(
+    data: dict[str, Any], rows: list[Any], evidence_ids: list[str], grounding: dict[str, Any]
+) -> Optional[str]:
+    """Why a ``closest_match`` search page is not the API's closest-match miss.
+
+    The only well-formed one abstains (``no_match`` and ``abstain_recommended``
+    true, ``answer_status`` ``no_relevant_memory``), certifies nothing
+    (``grounded`` not true, no evidence IDs, no claims, no answer) and returns at
+    most CLOSEST_MATCH_ROWS rows, each flagged low_confidence with
+    ``closest_match_not_an_answer`` and none an answer row. Anything else
+    contradicts the receipt and fails closed.
+    """
+    if data.get("no_match") is not True:
+        return "closest_match_without_no_match"
+    if data.get("abstain_recommended") is not True:
+        return "closest_match_without_abstention"
+    answer_status = data.get("answer_status")
+    if answer_status == "answerable":
+        return "answerable_status_contradicts_abstention"
+    if "answer_status" in data and answer_status != "no_relevant_memory":
+        return "closest_match_status_contradiction"
+    if grounding.get("grounded") is True:
+        return "grounding_contradicts_abstention"
+    claims = data.get("evidence_claims", [])
+    if evidence_ids or not isinstance(claims, list) or claims:
+        return "closest_match_contains_evidence"
+    answer = data.get("answer")
+    if answer is not None and (not isinstance(answer, str) or answer.strip()):
+        return "closest_match_contains_answer"
+    if len(rows) > CLOSEST_MATCH_ROWS:
+        return "too_many_closest_match_rows"
+    for row in rows:
+        if row.get("low_confidence") is not True or row.get("evidence_role") == "answer":
+            return "no_match_contains_evidence"
+        if row.get("low_confidence_reason") != CLOSEST_MATCH_REASON:
+            return "closest_match_row_not_flagged"
+    return None
+
+
 def _envelope_verdict(
     data: Any, *, rows_key: str, answer_key: Optional[str] = None
 ) -> tuple[Optional[str], Optional[str]]:
@@ -2084,6 +2131,8 @@ def _envelope_verdict(
       the API could not produce evidence.
     * ``index_pending`` / ``unverified_candidates`` / ``synthesis_abstention`` /
       ``unknown_fact``: the API abstained (any abstention or no-match signal).
+      A search's closest-match miss (``closest_match``) is ``unknown_fact`` with
+      reason ``closest_match_not_an_answer``.
     """
     if isinstance(data, dict) and data.get("error"):
         if _reasoning_quota_exhausted(data):
@@ -2114,7 +2163,8 @@ def _envelope_verdict(
     status = grounding.get("status")
     if not isinstance(status, str) or not status:
         return MALFORMED, "grounding_status_missing"
-    if status not in _EVIDENCE_GROUNDING | _ABSTAINING_GROUNDING:
+    closest = status == CLOSEST_MATCH_STATUS and rows_key == "results"
+    if not closest and status not in _EVIDENCE_GROUNDING | _ABSTAINING_GROUNDING:
         return MALFORMED, "unsupported_grounding_status"
     evidence_ids = data.get("evidence_ids")
     if not isinstance(evidence_ids, list) or any(
@@ -2132,6 +2182,15 @@ def _envelope_verdict(
         for row in rows
     ):
         return MALFORMED, "invalid_evidence_row_identity"
+    if closest:
+        # A closest-match miss is an ordinary abstention (unknown_fact), never
+        # an error: its rows are context the caller may show as such, never
+        # evidence. Only a page that is exactly that shape is accepted.
+        if problem := _closest_match_problem(data, rows, evidence_ids, grounding):
+            return MALFORMED, problem
+        if _evidence_degraded(data):
+            return "service_failure", "evidence_pipeline_degraded"
+        return "unknown_fact", CLOSEST_MATCH_REASON
     answer = data.get(answer_key) if answer_key else None
     if answer is not None and not isinstance(answer, str):
         return MALFORMED, "invalid_answer"
@@ -2139,16 +2198,28 @@ def _envelope_verdict(
     has_evidence = bool(evidence_ids or rows) or has_answer
     if data.get("no_match") is True and has_evidence:
         return MALFORMED, "no_match_contains_evidence"
+    flags = [flag for flag in _ABSTENTION_FLAGS if data.get(flag) is True]
     # Evidence IDs are exactly the returned rows' IDs, so an answer can never
-    # be delivered without bound evidence.
-    if set(row_ids) != set(evidence_ids):
+    # be delivered without bound evidence. One exception, the SDK's: a search
+    # page that abstains may return low_confidence candidate rows it does not
+    # count as evidence (the API's withheld incomplete-set page: rows still
+    # indexing, evidence_ids empty). Such rows are never delivered as results.
+    bound = set(evidence_ids)
+    unbound = [row for row, row_id in zip(rows, row_ids) if row_id not in bound]
+    if bound - set(row_ids) or (
+        unbound
+        and not (
+            rows_key == "results"
+            and flags
+            and all(row.get("low_confidence") is True for row in unbound)
+        )
+    ):
         return MALFORMED, "evidence_ids_not_bound_to_rows"
     if not rows and data.get("no_match") is False:
         return MALFORMED, "no_evidence_rows"
     answer_status = data.get("answer_status")
     if "answer_status" in data and answer_status not in ANSWER_STATUSES:
         return MALFORMED, "unsupported_answer_status"
-    flags = [flag for flag in _ABSTENTION_FLAGS if data.get(flag) is True]
     if data.get("decision_abstained") is True and has_answer:
         return MALFORMED, "abstained_decision_contains_answer"
     if has_evidence and (
@@ -2516,6 +2587,32 @@ def _flagged_rows(
     return candidates, history
 
 
+_RELATED_NOTE = (
+    "nothing stored answers the query. related lists the closest memories as context "
+    "only: never the answer and never evidence. Do not apply their values or rules to "
+    "the asked case; say you don't know, or ask the user."
+)
+
+
+def _related_rows(upstream: dict[str, Any], scope: dict[str, str]) -> list[dict[str, Any]]:
+    """A closest-match miss's rows, as non-authoritative context only."""
+    related: list[dict[str, Any]] = []
+    for i in upstream.get("results") or []:
+        rid = _row_id(i)
+        if not rid or _is_tombstoned(rid):
+            continue
+        cached = _cached_write(rid, scope)
+        if cached and cached.get("content") not in (None, i.get("content")):
+            continue  # stale relative to an in-session correction
+        item = {"id": rid, "content": i.get("content"), "score": i.get("score"),
+                "low_confidence_reason": i.get("low_confidence_reason")}
+        for key in ("flag_reason", "revision_status"):
+            if i.get(key):
+                item[key] = i[key]
+        related.append(item)
+    return related
+
+
 @mcp.tool(annotations=_READ_TOOL)
 async def hebbrix_search(
     query: str,
@@ -2583,6 +2680,7 @@ async def hebbrix_search(
             suppressed_unverified = unverified_count
     upstream = data if isinstance(data, dict) else {}
     withheld = category is not None
+    closest_miss = category == "unknown_fact" and reason == CLOSEST_MATCH_REASON
 
     # Reconcile remote results against authoritative API evidence. A local
     # write-behind cache is useful for UX, but it has not crossed the API's
@@ -2592,10 +2690,14 @@ async def hebbrix_search(
     rows = () if withheld or suppressed_unverified else (upstream.get("results") or [])
     # Rows the API returned but did not certify. Never evidence: a candidate
     # no reading checked (flag_reason "unverified", every row of a fast search),
-    # and, when asked for, the values a correction replaced (history).
+    # and, when asked for, the values a correction replaced (history). A
+    # closest-match miss has neither: its rows are only related context.
     candidates, history = _flagged_rows(
-        upstream if category in _CANDIDATE_VERDICTS else {}, scope, include_history
+        upstream if category in _CANDIDATE_VERDICTS and not closest_miss else {},
+        scope,
+        include_history,
     )
+    related = _related_rows(upstream, scope) if closest_miss else []
     for i in rows:
         rid = _row_id(i)
         if _is_tombstoned(rid):
@@ -2703,8 +2805,11 @@ async def hebbrix_search(
     if candidates:
         payload["candidates"] = candidates
         payload["candidates_note"] = _CANDIDATES_NOTE
-    if include_history and category in _CANDIDATE_VERDICTS:
+    if include_history and category in _CANDIDATE_VERDICTS and not closest_miss:
         payload["history"] = [h for h in history if h["id"] not in seen][:limit]
+    if related:
+        payload["related"] = related[:limit]
+        payload["related_note"] = _RELATED_NOTE
     if withheld:
         payload["safety_reason"] = reason
     if category in ("verification_unavailable", "service_failure") and not fast and not (
@@ -3362,16 +3467,19 @@ async def hebbrix_ask(
         retrieval_failure = (
             retrieval.get("failure_category") if isinstance(retrieval, dict) else None
         )
-        # A failed verification/service call is not proof of an unknown fact.
-        # Prefer that operational explanation over the fallback's empty set.
-        failure = next(
-            (
-                value
-                for value in (retrieval_failure, reasoning_failure)
-                if value in OPERATIONAL_FAILURES
-            ),
-            reasoning_failure,
-        )
+        # The reasoning API's well-formed abstention (an unknown fact, a scope
+        # still indexing) is the answer: the fallback search only tries to
+        # recover recall, so its failure cannot turn an ordinary miss into an
+        # error (0.5.18 reported a closest-match fallback as a malformed
+        # receipt). It is reported in retrieval_failure_category. When the
+        # reasoning call itself failed, the fallback's operational failure, if
+        # any, is the more specific explanation.
+        if reasoning_failure in OPERATIONAL_FAILURES and retrieval_failure in (
+            OPERATIONAL_FAILURES
+        ):
+            failure = retrieval_failure
+        else:
+            failure = reasoning_failure
         payload = {
             "question": question,
             "answer": None,
@@ -3400,6 +3508,7 @@ async def hebbrix_ask(
             "reasoning_disabled": disabled,
             "failure_category": failure,
             "reasoning_failure_category": reasoning_failure,
+            "retrieval_failure_category": retrieval_failure,
             "synthesis_status": "abstained",
             "diagnostics": {
                 "reasoning": _evidence_diagnostics(r),
