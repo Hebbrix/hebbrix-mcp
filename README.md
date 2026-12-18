@@ -40,6 +40,7 @@ Works with Claude Desktop, Claude Code, Cursor, Cline, Continue, and any other M
 
 | MCP package | Hosted/API contract | Tool surface | Migration |
 |---|---|---:|---|
+| 0.5.21 | Hebbrix API 1.4.74 / search-safety-v1 | 38 | `hebbrix_ask` keeps a reasoning abstention: `safe_to_answer: false` and the API's `abstain_reason` even when the fallback search found related rows; `hebbrix_choose_action` returns `selection_explanation`; rows keep `current_now`, `as_of`, `stated_at`, `valid_from` and `valid_until`, and `answer_gate.time_basis` says which time the gate decided |
 | 0.5.20 | Hebbrix API 1.4.73 / search-safety-v1 | 38 | `hebbrix_remember` (extract=true) lists the memories a move kept but marked as possibly out of date, as NOOPs with `may_be_outdated`; every mark keeps `moved_to` |
 | 0.5.19 | Hebbrix API 1.4.72 / search-safety-v1 | 38 | A closest-match search miss is an abstention (`unknown_fact`, related memories as context), not an error; rows keep `entity_match`, `applies_to` and `memory_type`; search `memory_types`; `include_graph` on ask is reported as ignored; `end_user_scope_required` is a typed error naming `user_id` (see the changelog) |
 | 0.5.18 | Hebbrix API 1.4.69 / search-safety-v1 | 38 | Works with only `HEBBRIX_API_KEY` set; fixes for the 1.4.69 API: outcome-learning setup, profile, graph readiness and timelines, timeouts and safe retries of writes; search `fast` and `include_history`; pinned scope on procedures, learning and the profile. An agent-pinned session now has its own learning policies (see the changelog) |
@@ -260,11 +261,13 @@ is typed `[T, "null"]`; they accept exactly the values the full schemas do.
     - `include_history` (bool, default false): also return values that were replaced or ended, as `history` rows (`content`, `valid_until`, `superseded_by`); current answers never include them.
     - `memory_types` (list, optional): only memories of these types: `fact`, `preference`, `event`, `rule`, `procedure` (passed to the API's `memory_types` filter; another value is refused before any request).
     - Every row (`results`, `candidates`, `related`, `history`) carries what the memory is about, as the API states it: `memory_type`, `applies_to` (the names and record identifiers it applies to; an empty list is a general memory, such as a rule for everyone) and `entity_match` (`match`, `partial`, `mismatch`, `unscoped` or `not_applicable`: how `applies_to` compares with the response's `query_entities`). A rule whose `entity_match` is `mismatch` is about another entity and does not decide the asked case. Values outside the API's contract are dropped, and a row's other metadata is never returned.
+    - Every row (`results`, `candidates`, `related`, `history`) and every `hebbrix_ask` citation also carries when it held, copied from the API when the API sent it and never computed here: `stated_at` (when the statement was made), `created_at` (when the memory was stored; an import or a retried write stores an older statement later, so date and order statements by `stated_at`, never by `created_at`), `valid_from` / `valid_until` (when the value held), `current_now` (whether it still holds now) and `as_of` (`{asked, from, until}`: the time the row was read at, for a question about an earlier state).
+    - A question about an earlier state ("which depot did I run in February?") may be read as of that time. The result then carries the API's top-level `as_of`, and `answer_gate.time_basis` is `requested_time`: the gate says whether the rows answer for that time, and a row valid then can have ended since (`current_now: false`). Valid historical answers are kept. Otherwise `time_basis` is `present`. When the API decides a question about an earlier state apart from the present, `historical_decision` (`asks`, `asked_time`, `read_at`, `status`, `answerable`, `memory_ids`, `versions` with `current_now`) carries that decision. The gate alone never establishes that a value holds today: check `current_now`.
     - Unverified matches (the API's `low_confidence` rows) are returned as `candidates` with a note that they are leads to check, not facts to state.
     - When nothing stored answers but related memories exist (the API's closest-match miss, `grounding.status` `closest_match`), the search is an ordinary abstention: no results, `failure_category: unknown_fact`, `answer_gate.action: say_unknown`. Up to three of the closest memories come back in `related`, with a note that they are context only: never the answer, never evidence, and never to be applied to the asked case.
     - When the API returns only uncalibrated nearest-neighbour candidates with no lexical anchor, the adapter verifies them with calibrated retrieval before returning them.
     - Results carry the readiness fields and `answer_gate` described in [Answer readiness](#answer-readiness-and-strict-gating).
-- `hebbrix_get` - Fetch one memory by id, with metadata. `user_id` / `agent_id` / `run_id` / `collection_id` require the memory to belong to that exact scope.
+- `hebbrix_get` - Fetch one memory by id, with metadata, its `created_at` (when it was stored) and, when the API sends it, its `stated_at` (when the statement was made; never filled in from `created_at`). `hebbrix_export` keeps both and labels them apart in Markdown. `user_id` / `agent_id` / `run_id` / `collection_id` require the memory to belong to that exact scope.
 - `hebbrix_update` - Correct a memory **in place** (old versions are kept).
 - `hebbrix_forget` - Delete a memory by id. Returns `deleted: true`; an id that is already gone returns the structured 404 error with `already_absent: true`.
 - `hebbrix_list` - List recent memories (content previews; a cut preview has `truncated: true`).
@@ -310,7 +313,7 @@ These tools never grant permission.
 
 **Reasoning & account**
 
-- `hebbrix_ask` - **One-call GraphRAG.** Ask a natural-language question; it searches memory, synthesizes an answer with an LLM, and cites the memory ids it used. If synthesis abstains while authoritative search has grounded evidence, it returns that evidence as `synthesis_status: "retrieval_only"` instead of silently losing recall or pretending synthesis succeeded. Accepts `user_id` / `agent_id` / `run_id`. `include_graph` is deprecated and has no effect (the reasoning API has no graph option): it is accepted for compatibility, never sent, and an answer to a call that passed it says so in `ignored_arguments`.
+- `hebbrix_ask` - **One-call GraphRAG.** Ask a natural-language question; it searches memory, synthesizes an answer with an LLM, and cites the memory ids it used. When the reasoning call returns no answer it runs one fallback search, whose rows come back as `synthesis_status: "retrieval_only"` citations. Whether those rows may be stated follows one precedence (see [Answer precedence](#answer-precedence-in-hebbrix_ask)): a reasoning abstention (for example `abstain_reason: "mandatory_evidence_missing"`) outranks the fallback search, so the rows are context and `answer_gate` abstains; only a reasoning call that decided nothing (a timeout, an outage, exhausted quota) lets an answerable fallback search answer. Accepts `user_id` / `agent_id` / `run_id`. `include_graph` is deprecated and has no effect (the reasoning API has no graph option): it is accepted for compatibility, never sent, and an answer to a call that passed it says so in `ignored_arguments`.
     - Each citation is `{id, content, score, passage, truncated, content_length}`. `content` is the API's verbatim supporting passage for that memory (`passage: "supporting_span"`) when the API reports one, otherwise the whole memory (`"full_content"`), cut only beyond 4,000 characters (`"leading_characters"`). Whenever `content` is not the whole memory, `truncated` is `true` and `fetch_full_content` names the `hebbrix_get` call (with the same scope) that returns all of it.
 - `hebbrix_confidence` - Read separate memory support and action-confidence signals,
   with ASK/REVIEW/ACT advice. Pass policy/action/context for exact configured
@@ -356,7 +359,30 @@ These tools never grant permission.
 `hebbrix_choose_action` returns the chosen action, the receipt and a short
 `selection_contract` (the rule used, the believed best and baseline actions, the
 permitted actions, alerts and guardrails), plus `situation_evidence` (how often
-each action worked in this context). The outcome-learning tools accept
+each action worked in this context).
+
+It also returns `selection_explanation`: why the learner served this action, a
+compact copy of the API's `selection_explanation` (`selection-explanation-v1`,
+sent for auto-mode decisions), under the API's names and with the API's values
+only. It is `null` when the API sent none (a logged external choice, an API
+before 1.4.73).
+
+| Field | Meaning |
+|---|---|
+| `chosen_action_key`, `believed_best_action_key` | The action served and the one the learner believes best here; they differ when the choice explored |
+| `exploratory`, `exploration_reason` | Whether the choice explored, and why (for example `posterior_uncertainty`) |
+| `explanation` | The API's one-paragraph reason |
+| `actions[key]` | Per action: `probability` (its serving probability; the chosen action's equals the receipt's `action_probability`), `probability_best` (posterior probability that it is best here), `evidence_status`, `completed_outcomes_in_context`, `successes_in_context`, `pending_in_context`. More than 10 actions: only the chosen, believed-best and baseline actions, with `actions_omitted` counting the rest |
+| `context_level` | `context` (the declared context read), `level_used`, `own_outcomes_share` (share of the belief resting on this context's own outcomes), `borrowed_share` and `borrowed_sources` (the share pooled from other contexts, by source) |
+| `evidence_as_of` | `outcomes_absorbed`, `state_revision`, `newest_outcome_at` |
+| `schema_version`, `policy_revision` | Contract and policy revision |
+| `blocked_by_conservative_guarantee` | Present when the conservative guarantee blocked actions |
+
+The whole explanation (interval estimates, serving stages, belief shares,
+evidence window) is in the REST receipt: `GET /v1/learning/decisions/{decision_id}`
+with the same API key.
+
+The outcome-learning tools accept
 `user_id` and `agent_id`; a policy configured for a user is not the policy of
 that user's agent, which answers `policy_not_configured_for_scope` until it is
 set up.
@@ -587,11 +613,15 @@ not send them); the verbatim API fields below appear when the API sends them, an
 | `no_match`, `abstain_recommended` | Abstention flags (true whenever evidence is withheld) |
 | `confidence_reason`, `degraded_sources` | Search only, verbatim from the API |
 | `decision_abstained`, `abstain_reason`, `reasoning_status` | Ask only, verbatim from the reasoning API |
+| `reasoning_decision` | Ask only, on a fallback answer after a failed reasoning call: that call's `decision_abstained` / `abstain_reason`, kept apart from the answer |
 | `evidence_withheld`, `failure_category`, `safety_reason` | Whether and why this adapter withheld evidence |
 | `answer_gate` | The answer decision below |
 
 `answer_gate` is `{ready, safe_to_answer, reason, action, require_ready:
-{safe_to_answer, reason, action}}`. It is derived only from those REST fields,
+{safe_to_answer, reason, action}, time_basis}`. `time_basis` is
+`requested_time` when the API read the response as of an earlier time (its
+top-level `as_of`, passed through) and `present` otherwise; see
+[hebbrix_search](#available-tools). It is derived only from those REST fields,
 exactly as the Python SDK derives it: `safe_to_answer` equals
 `should_answer(response)` and `require_ready.safe_to_answer` equals
 `should_answer(response, require_ready=True)` on the same REST response
@@ -600,6 +630,42 @@ exactly as the Python SDK derives it: `safe_to_answer` equals
 whenever this adapter withheld the evidence. `action` is one of `answer`,
 `ask_user`, `say_no_longer_current`, `abstain`, `retry`, `say_unknown`,
 `verify_authorization` or `use_as_context`.
+
+No search or ask result carries `answer_gate.safe_to_answer: true` (or
+`require_ready.safe_to_answer: true`) beside an abstention: `no_match`,
+`abstain_recommended`, `decision_abstained` or `evidence_withheld` set, an
+`abstain_reason`, `failure_category` or `safety_reason`, or an `answer_status`
+other than `answerable`. Every result is checked against that invariant before it
+is returned; a result that would break it leaves with both gate levels closed
+(`action: abstain`, the abstention as `reason`).
+
+### Answer precedence in hebbrix_ask
+
+`hebbrix_ask` combines up to two API calls: `POST /v1/search/reason` and, when
+that returns no answer, one fallback `POST /v1/search`. Their verdicts rank:
+
+1. **The reasoning layer's abstention.** When the reasoning response abstained
+   (`decision_abstained`, an `abstain_reason`, `no_match`,
+   `abstain_recommended`, or a non-answerable `answer_status`) and it is not a
+   transient failure, its decision stands. The fallback search's rows are
+   returned as `citations` with `synthesis_status: "retrieval_only"` and
+   `answer: null`: context to show or check, never the answer. `answer_gate` and
+   `answer_gate.require_ready` both say `safe_to_answer: false`, with the API's
+   `abstain_reason` as `reason` (for example `mandatory_evidence_missing`) and the
+   reasoning response's action (`say_unknown` for `no_relevant_memory`, `retry`
+   while indexing). `answer_status`, `abstain_recommended`, `decision_abstained`,
+   `abstain_reason` and `failure_category` are the reasoning response's.
+2. **The fallback search's answerability.** When the reasoning call decided
+   nothing (a timeout, a 5xx, an outage, a degraded pipeline, exhausted quota),
+   the fallback search's own gate applies, so an answerable search still
+   answers. `reasoning_failure_category` names what failed, and any abstention
+   fields the failed call carried move to `reasoning_decision` so they never sit
+   beside an open gate.
+3. **Index readiness.** Within either verdict, `ready` and
+   `require_ready` report whether the scope was fully indexed.
+
+A reasoning response this adapter cannot trust (`malformed_evidence_receipt`)
+that also abstained fails closed with no citations.
 
 For high-stakes flows (money, health, actions), answer only when
 `answer_gate.require_ready.safe_to_answer` is true and otherwise follow
@@ -620,7 +686,9 @@ The error content is the same JSON payload with `ok: false`. An ordinary
 abstention is a successful result with no evidence: `unknown_fact`,
 `synthesis_abstention`, `unverified_candidates` or `index_pending`. An ask that
 recovers through its retrieval-only fallback succeeds and reports the failed leg
-in `reasoning_failure_category`.
+in `reasoning_failure_category`; when the reasoning call abstained, the result
+also keeps the reasoning call's `failure_category` and a closed `answer_gate`
+(see [Answer precedence](#answer-precedence-in-hebbrix_ask)).
 
 Every search and ask envelope (including the ask fallback's search) passes one
 fail-closed check before any evidence or answer is returned. Evidence and answers

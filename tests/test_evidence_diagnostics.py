@@ -92,6 +92,8 @@ def test_retrieval_only_keeps_both_request_traces(monkeypatch):
     result = asyncio.run(S.hebbrix_ask("Which database is configured?"))
     assert result["synthesis_status"] == "retrieval_only"
     assert result["reasoning_failure_category"] == "synthesis_abstention"
+    # The reasoning call abstained, so its fallback rows are context only (HB-15).
+    assert result["answer_gate"]["safe_to_answer"] is False
     assert result["citations"][0]["id"] == "memory-1"
     assert result["diagnostics"]["reasoning"]["request_id"] == "reason-1"
     assert result["diagnostics"]["retrieval"]["request_id"] == "search-2"

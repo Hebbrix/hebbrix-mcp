@@ -1,0 +1,359 @@
+{
+ "_meta": {
+  "api_version": "1.4.73",
+  "constructed": "not a capture: shape follows the API 1.4.72/1.4.73 responses captured in tests/fixtures/responses/api-1.4.72 and api-1.4.73; every value is invented (ids cst-NN, c-fixture, req-fixture, fixture-user)",
+  "what": "The search page for the same question: related memories about the venues, all reported answerable and complete although none states the asked price (the positive verdict the customer reported for /v1/search, HB-15)."
+ },
+ "request": {
+  "json": {
+   "collection_id": "c-fixture",
+   "limit": 5,
+   "query": "What did the replacement Corrow offsite venue cost?",
+   "user_id": "fixture-user"
+  },
+  "method": "POST",
+  "path": "/v1/search"
+ },
+ "response": {
+  "abstain_recommended": false,
+  "answer_coverage": {
+   "checked": true,
+   "complete": true,
+   "parts": [
+    {
+     "asks": "the replacement Corrow offsite venue price",
+     "beyond_limit": false,
+     "memory_ids": [
+      "cst-01",
+      "cst-02",
+      "cst-03"
+     ],
+     "status": "supported",
+     "verify_live": false
+    }
+   ],
+   "recovery": {
+    "added": 0,
+    "ran": false
+   },
+   "verify_live": false
+  },
+  "answer_finality": "final",
+  "answer_status": "answerable",
+  "cache_hit": false,
+  "confidence_reason": "calibrated_match",
+  "coverage_status": "not_applicable",
+  "degraded": false,
+  "degraded_sources": [],
+  "evidence_claims": [
+   {
+    "claim_text": "The user picked Pellam Hall as the replacement venue for the Corrow planning offsite; it has a stage and seats 80.",
+    "contract_version": "claim-grounding-v65",
+    "memory_id": "cst-01",
+    "requested_attribute": null,
+    "requested_predicate": null,
+    "source_memory_id": "cst-01",
+    "status": "supported"
+   },
+   {
+    "claim_text": "The user's Venn Lodge booking for the Corrow planning offsite (quote VL-12, GBP 610) was cancelled and its refund has cleared.",
+    "contract_version": "claim-grounding-v65",
+    "memory_id": "cst-02",
+    "requested_attribute": null,
+    "requested_predicate": null,
+    "source_memory_id": "cst-02",
+    "status": "supported"
+   },
+   {
+    "claim_text": "The user turned down the Marlow Loft quote for the Corrow planning offsite (quote ML-4, GBP 540).",
+    "contract_version": "claim-grounding-v65",
+    "memory_id": "cst-03",
+    "requested_attribute": null,
+    "requested_predicate": null,
+    "source_memory_id": "cst-03",
+    "status": "supported"
+   }
+  ],
+  "evidence_ids": [
+   "cst-01",
+   "cst-02",
+   "cst-03"
+  ],
+  "feedback_reranking_applied": false,
+  "grounding": {
+   "answerability": "answerable",
+   "applied": true,
+   "contract_version": "claim-grounding-v65",
+   "coverage_status": "judged",
+   "grounded": true,
+   "mode": "strict",
+   "status": "supported",
+   "supported_memory_ids": [
+    "cst-01",
+    "cst-02",
+    "cst-03"
+   ]
+  },
+  "indexing": {
+   "answer_risk": "none",
+   "capped": false,
+   "failed_memories": 0,
+   "keyword_only_memories": 0,
+   "pending_memories": 0,
+   "pending_writes": 0,
+   "status": "ready"
+  },
+  "low_confidence_count": 0,
+  "model_calls": [],
+  "no_match": false,
+  "outcome_reranking_applied": false,
+  "processing_time_ms": 512.4,
+  "provider_tokens": {
+   "calls": 0,
+   "completion_tokens": 0,
+   "prompt_tokens": 0
+  },
+  "query": "What did the replacement Corrow offsite venue cost?",
+  "query_confidence": 0.81,
+  "query_entities": [
+   "Corrow"
+  ],
+  "ranking_fallback_applied": false,
+  "request_id": "req-fixture",
+  "results": [
+   {
+    "access_count": 0,
+    "agent_id": null,
+    "applies_to": [
+     "Pellam Hall",
+     "Corrow planning offsite"
+    ],
+    "collection_id": "c-fixture",
+    "conflict_status": "none",
+    "content": "The user picked Pellam Hall as the replacement venue for the Corrow planning offsite; it has a stage and seats 80.",
+    "created_at": "2026-12-18T09:14:05.120000+00:00",
+    "current_now": true,
+    "entity_match": "match",
+    "evidence_role": "answer",
+    "feedback_boost": 0.0,
+    "flag_reason": null,
+    "id": "cst-01",
+    "importance": 0.5,
+    "is_current": true,
+    "keyword_searchable": true,
+    "last_accessed_at": "2026-12-18T09:14:05.120000+00:00",
+    "low_confidence": false,
+    "low_confidence_reason": null,
+    "memory_id": "cst-01",
+    "memory_type": "event",
+    "metadata": {
+     "grounding": {
+      "contract_version": "claim-grounding-v65",
+      "grounded": true,
+      "judged_as": "question",
+      "mode": "strict",
+      "revision_status": "current",
+      "status": "supported",
+      "support_basis": "relevance_judged"
+     },
+     "lineage": {
+      "current_memory_id": "cst-01",
+      "is_current": true,
+      "superseded_by": null,
+      "valid_from": "2026-12-18T09:14:05.120000+00:00"
+     },
+     "memory_type": "event"
+    },
+    "normalized_score": 0.81,
+    "outcome_boost": 0.0,
+    "processing_status": "completed",
+    "rank": 1,
+    "relation": "other",
+    "relevance_score": 0.81,
+    "revision_status": "current",
+    "run_id": null,
+    "score": 0.81,
+    "score_calibrated": true,
+    "searchable": true,
+    "source": "hybrid_search",
+    "source_memory_id": "cst-01",
+    "source_reference": "",
+    "source_type": "conversation",
+    "state": "current",
+    "stated_at": "2026-12-18T09:14:05.120000+00:00",
+    "subject": "user",
+    "superseded_by": null,
+    "superseded_by_id": null,
+    "type": "memory",
+    "updated_at": "2026-12-18T09:14:05.120000+00:00",
+    "user_id": "fixture-user",
+    "valid_from": "2026-12-18T09:14:05.120000+00:00",
+    "valid_to": null,
+    "valid_until": null,
+    "value_conflicts": [],
+    "values": [
+     "Pellam Hall"
+    ],
+    "verification_claim": false
+   },
+   {
+    "access_count": 0,
+    "agent_id": null,
+    "applies_to": [
+     "Venn Lodge",
+     "Corrow planning offsite"
+    ],
+    "collection_id": "c-fixture",
+    "conflict_status": "none",
+    "content": "The user's Venn Lodge booking for the Corrow planning offsite (quote VL-12, GBP 610) was cancelled and its refund has cleared.",
+    "created_at": "2026-12-18T09:13:51.840000+00:00",
+    "current_now": true,
+    "entity_match": "match",
+    "evidence_role": "answer",
+    "feedback_boost": 0.0,
+    "flag_reason": null,
+    "id": "cst-02",
+    "importance": 0.5,
+    "is_current": true,
+    "keyword_searchable": true,
+    "last_accessed_at": "2026-12-18T09:13:51.840000+00:00",
+    "low_confidence": false,
+    "low_confidence_reason": null,
+    "memory_id": "cst-02",
+    "memory_type": "event",
+    "metadata": {
+     "grounding": {
+      "contract_version": "claim-grounding-v65",
+      "grounded": true,
+      "judged_as": "question",
+      "mode": "strict",
+      "revision_status": "current",
+      "status": "supported",
+      "support_basis": "relevance_judged"
+     },
+     "lineage": {
+      "current_memory_id": "cst-02",
+      "is_current": true,
+      "superseded_by": null,
+      "valid_from": "2026-12-18T09:13:51.840000+00:00"
+     },
+     "memory_type": "event"
+    },
+    "normalized_score": 0.77,
+    "outcome_boost": 0.0,
+    "processing_status": "completed",
+    "rank": 2,
+    "relation": "other",
+    "relevance_score": 0.77,
+    "revision_status": "current",
+    "run_id": null,
+    "score": 0.77,
+    "score_calibrated": true,
+    "searchable": true,
+    "source": "hybrid_search",
+    "source_memory_id": "cst-02",
+    "source_reference": "",
+    "source_type": "conversation",
+    "state": "current",
+    "stated_at": "2026-12-18T09:13:51.840000+00:00",
+    "subject": "user",
+    "superseded_by": null,
+    "superseded_by_id": null,
+    "type": "memory",
+    "updated_at": "2026-12-18T09:13:51.840000+00:00",
+    "user_id": "fixture-user",
+    "valid_from": "2026-12-18T09:13:51.840000+00:00",
+    "valid_to": null,
+    "valid_until": null,
+    "value_conflicts": [],
+    "values": [
+     "GBP 610"
+    ],
+    "verification_claim": false
+   },
+   {
+    "access_count": 0,
+    "agent_id": null,
+    "applies_to": [
+     "Marlow Loft",
+     "Corrow planning offsite"
+    ],
+    "collection_id": "c-fixture",
+    "conflict_status": "none",
+    "content": "The user turned down the Marlow Loft quote for the Corrow planning offsite (quote ML-4, GBP 540).",
+    "created_at": "2026-12-18T09:13:40.310000+00:00",
+    "current_now": true,
+    "entity_match": "match",
+    "evidence_role": "answer",
+    "feedback_boost": 0.0,
+    "flag_reason": null,
+    "id": "cst-03",
+    "importance": 0.5,
+    "is_current": true,
+    "keyword_searchable": true,
+    "last_accessed_at": "2026-12-18T09:13:40.310000+00:00",
+    "low_confidence": false,
+    "low_confidence_reason": null,
+    "memory_id": "cst-03",
+    "memory_type": "fact",
+    "metadata": {
+     "grounding": {
+      "contract_version": "claim-grounding-v65",
+      "grounded": true,
+      "judged_as": "question",
+      "mode": "strict",
+      "revision_status": "current",
+      "status": "supported",
+      "support_basis": "relevance_judged"
+     },
+     "lineage": {
+      "current_memory_id": "cst-03",
+      "is_current": true,
+      "superseded_by": null,
+      "valid_from": "2026-12-18T09:13:40.310000+00:00"
+     },
+     "memory_type": "fact"
+    },
+    "normalized_score": 0.69,
+    "outcome_boost": 0.0,
+    "processing_status": "completed",
+    "rank": 3,
+    "relation": "other",
+    "relevance_score": 0.69,
+    "revision_status": "current",
+    "run_id": null,
+    "score": 0.69,
+    "score_calibrated": true,
+    "searchable": true,
+    "source": "hybrid_search",
+    "source_memory_id": "cst-03",
+    "source_reference": "",
+    "source_type": "conversation",
+    "state": "current",
+    "stated_at": "2026-12-18T09:13:40.310000+00:00",
+    "subject": "user",
+    "superseded_by": null,
+    "superseded_by_id": null,
+    "type": "memory",
+    "updated_at": "2026-12-18T09:13:40.310000+00:00",
+    "user_id": "fixture-user",
+    "valid_from": "2026-12-18T09:13:40.310000+00:00",
+    "valid_to": null,
+    "valid_until": null,
+    "value_conflicts": [],
+    "values": [
+     "GBP 540"
+    ],
+    "verification_claim": false
+   }
+  ],
+  "safety_contract_version": "search-safety-v1",
+  "scores_calibrated": true,
+  "search_type": "hybrid",
+  "subject_binding": null,
+  "took_ms": 512.4,
+  "total": 3,
+  "view": null
+ },
+ "status": 200
+}

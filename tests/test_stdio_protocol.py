@@ -288,6 +288,7 @@ def test_ready_supported_search_is_safe_in_strict_mode(backend, mcp_server):
     assert gate == {
         "ready": True, "safe_to_answer": True, "reason": "answerable", "action": "answer",
         "require_ready": {"safe_to_answer": True, "reason": "answerable", "action": "answer"},
+        "time_basis": "present",
     }
     assert payload["results"][0]["revision_status"] == "current"
 

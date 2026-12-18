@@ -1,5 +1,61 @@
 # Changelog
 
+## 0.5.21 — 2026-12-18
+
+Released with Hebbrix API 1.4.74. Checked against production (API 1.4.74) over
+stdio, and in tests on fixtures built from production receipts. Same 38 tools.
+
+- **A reasoning abstention outranks the fallback search (HB-15).** When
+  `POST /v1/search/reason` abstained (for example `abstain_reason:
+  "mandatory_evidence_missing"`) and the fallback `POST /v1/search` called
+  related rows answerable, 0.5.20 returned `decision_abstained: true` beside
+  `answer_gate.safe_to_answer: true` and `action: answer`. `hebbrix_ask` now
+  keeps the reasoning layer's verdict: both gate levels say
+  `safe_to_answer: false` with the API's `abstain_reason` as `reason` and its
+  action (`say_unknown`, or `retry` while indexing), `answer_status` and
+  `abstain_recommended` are the reasoning response's, and the fallback rows stay
+  as `retrieval_only` citations with `answer: null`. A reasoning call that
+  decided nothing (timeout, 5xx, outage, degraded pipeline, quota) still lets an
+  answerable fallback search answer; the failed call's abstention fields then
+  move to the new `reasoning_decision` object. The precedence is documented in
+  the README.
+- **One gate invariant on every search and ask result:** no
+  `safe_to_answer: true` beside an abstention flag, abstention reason, failure
+  or non-answerable `answer_status`. A result that would break it is returned
+  with both gate levels closed. A reasoning envelope that names an
+  `abstain_reason` while carrying an answer or `answer_status: answerable` is
+  now a `malformed_evidence_receipt`, like one that sets `decision_abstained`.
+- Tests: `tests/test_reasoning_abstention.py` (constructed fixtures in
+  `tests/fixtures/responses/constructed/`, invented values) and the seeded
+  property test `tests/test_gate_invariant_property.py` (1,500 combinations of
+  reasoning and search responses).
+- **`hebbrix_choose_action` explains the choice (HB-10).** The result gains
+  `selection_explanation`, a compact copy of the API's
+  `selection-explanation-v1` under the API's names: `chosen_action_key`,
+  `believed_best_action_key`, `exploratory`, `exploration_reason`,
+  `explanation`, per action `probability`, `probability_best`,
+  `evidence_status` and this context's outcomes, and `context_level`
+  (`context`, `level_used`, `own_outcomes_share`, `borrowed_share`,
+  `borrowed_sources`). It is `null` when the API sent none. The README names
+  `GET /v1/learning/decisions/{decision_id}` for the whole explanation.
+  Tests: `tests/test_decision_explanation.py`.
+- **Rows say when they held, and the gate says which time it decides
+  (HB-07).** Search rows (`results`, `candidates`, `related`, `history`) and
+  ask citations keep the API's `current_now`, `as_of`, `stated_at`,
+  `valid_from` and `valid_until` when the API sends them (copied, never
+  computed). Search and ask pass the API's top-level `as_of`, and
+  `answer_gate.time_basis` is `requested_time` when the API read the response as
+  of an earlier time, `present` otherwise. A valid answer about an earlier state
+  is still returned; its rows show `current_now: false` when the value has
+  ended since. Tests: `tests/test_time_fields.py` (the same memory asked about
+  in the past and in the present).
+- **The statement date stays apart from the storage date (HB-14, HB-17).**
+  Search rows and ask citations also keep the API's `created_at` (when the
+  memory was stored) beside `stated_at` (when the statement was made);
+  `hebbrix_get`, `hebbrix_update` and `hebbrix_export` add `stated_at` when the
+  API sends it, never filled in from `created_at`, and the Markdown export
+  labels the two dates apart. Tests: `tests/test_statement_dates.py`.
+
 ## 0.5.20 — 2026-12-18
 
 Checked on production through hosted HTTP and stdio, and in tests on receipts
