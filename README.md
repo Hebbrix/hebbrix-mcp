@@ -356,7 +356,30 @@ These tools never grant permission.
 `hebbrix_choose_action` returns the chosen action, the receipt and a short
 `selection_contract` (the rule used, the believed best and baseline actions, the
 permitted actions, alerts and guardrails), plus `situation_evidence` (how often
-each action worked in this context). The outcome-learning tools accept
+each action worked in this context).
+
+It also returns `selection_explanation`: why the learner served this action, a
+compact copy of the API's `selection_explanation` (`selection-explanation-v1`,
+sent for auto-mode decisions), under the API's names and with the API's values
+only. It is `null` when the API sent none (a logged external choice, an API
+before 1.4.73).
+
+| Field | Meaning |
+|---|---|
+| `chosen_action_key`, `believed_best_action_key` | The action served and the one the learner believes best here; they differ when the choice explored |
+| `exploratory`, `exploration_reason` | Whether the choice explored, and why (for example `posterior_uncertainty`) |
+| `explanation` | The API's one-paragraph reason |
+| `actions[key]` | Per action: `probability` (its serving probability; the chosen action's equals the receipt's `action_probability`), `probability_best` (posterior probability that it is best here), `evidence_status`, `completed_outcomes_in_context`, `successes_in_context`, `pending_in_context`. More than 10 actions: only the chosen, believed-best and baseline actions, with `actions_omitted` counting the rest |
+| `context_level` | `context` (the declared context read), `level_used`, `own_outcomes_share` (share of the belief resting on this context's own outcomes), `borrowed_share` and `borrowed_sources` (the share pooled from other contexts, by source) |
+| `evidence_as_of` | `outcomes_absorbed`, `state_revision`, `newest_outcome_at` |
+| `schema_version`, `policy_revision` | Contract and policy revision |
+| `blocked_by_conservative_guarantee` | Present when the conservative guarantee blocked actions |
+
+The whole explanation (interval estimates, serving stages, belief shares,
+evidence window) is in the REST receipt: `GET /v1/learning/decisions/{decision_id}`
+with the same API key.
+
+The outcome-learning tools accept
 `user_id` and `agent_id`; a policy configured for a user is not the policy of
 that user's agent, which answers `policy_not_configured_for_scope` until it is
 set up.

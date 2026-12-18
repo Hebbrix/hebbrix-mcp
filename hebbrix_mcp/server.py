@@ -4198,6 +4198,10 @@ async def hebbrix_choose_action(
             "reason": data.get("reason"),
             "policy_version": data.get("policy_version"),
             "selection_contract": _selection_summary(data.get("selection_contract")),
+            # Why the learner served this action (selection-explanation-v1), in
+            # brief; null when the API sent none (an observed choice, an older API).
+            "selection_explanation": _explanation_summary(
+                data.get("selection_explanation"), data.get("baseline_action_key")),
             "behavior_probabilities": data.get("behavior_probabilities"),
             "configured_evidence": data.get("configured_evidence"),
             # What this situation's own outcomes say, action by action, with a
@@ -4227,6 +4231,59 @@ def _selection_summary(contract: Any) -> Any:
         return contract
     return {key: contract[key] for key in _SELECTION_SUMMARY_KEYS
             if contract.get(key) not in (None, [], {})}
+
+
+# The selection explanation (selection-explanation-v1, API 1.4.73) is likewise
+# about 4 KB. A model needs whether the choice was the learner's believed best
+# or an exploration, each action's serving probability and evidence here, and
+# how much of the belief rests on this context's own outcomes rather than on
+# models borrowed from other contexts. Values are the API's, under the API's
+# names; a key the API did not send is left out, never filled in.
+# GET /v1/learning/decisions/{decision_id} returns the whole explanation.
+_EXPLANATION_KEYS = (
+    "schema_version", "chosen_action_key", "believed_best_action_key", "exploratory",
+    "exploration_reason", "explanation", "policy_revision",
+)
+_EXPLANATION_ACTION_KEYS = (
+    "probability", "probability_best", "evidence_status", "completed_outcomes_in_context",
+    "successes_in_context", "pending_in_context",
+)
+_EXPLANATION_CONTEXT_KEYS = (
+    "context", "level_used", "own_outcomes_share", "borrowed_share", "borrowed_sources",
+)
+_EXPLANATION_EVIDENCE_KEYS = ("outcomes_absorbed", "state_revision", "newest_outcome_at")
+# Up to this many actions are listed; beyond it only the chosen, the believed
+# best and the baseline action (the full list is in the REST receipt).
+_EXPLANATION_MAX_ACTIONS = 10
+
+
+def _explanation_summary(explanation: Any, baseline: Optional[str] = None) -> Any:
+    if not isinstance(explanation, dict):
+        return None
+    out: dict[str, Any] = {key: explanation[key] for key in _EXPLANATION_KEYS
+                           if explanation.get(key) is not None}
+    actions = explanation.get("actions")
+    if isinstance(actions, dict):
+        keep = set(actions)
+        if len(actions) > _EXPLANATION_MAX_ACTIONS:
+            keep = {explanation.get("chosen_action_key"),
+                    explanation.get("believed_best_action_key"), baseline}
+            # Marks the trimmed list (this adapter's count, not an API field).
+            out["actions_omitted"] = len(set(actions) - keep)
+        out["actions"] = {
+            key: {field: value[field] for field in _EXPLANATION_ACTION_KEYS if field in value}
+            for key, value in actions.items()
+            if key in keep and isinstance(value, dict)
+        }
+    for name, keys in (("context_level", _EXPLANATION_CONTEXT_KEYS),
+                       ("evidence_as_of", _EXPLANATION_EVIDENCE_KEYS)):
+        part = explanation.get(name)
+        if isinstance(part, dict):
+            out[name] = {key: part[key] for key in keys if key in part}
+    blocked = explanation.get("blocked_by_conservative_guarantee")
+    if blocked:
+        out["blocked_by_conservative_guarantee"] = blocked
+    return out
 
 
 @mcp.tool(annotations=_OVERWRITE_TOOL)

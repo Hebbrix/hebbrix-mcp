@@ -26,6 +26,16 @@
   `tests/fixtures/responses/constructed/`, invented values) and the seeded
   property test `tests/test_gate_invariant_property.py` (1,500 combinations of
   reasoning and search responses).
+- **`hebbrix_choose_action` explains the choice (HB-10).** The result gains
+  `selection_explanation`, a compact copy of the API's
+  `selection-explanation-v1` under the API's names: `chosen_action_key`,
+  `believed_best_action_key`, `exploratory`, `exploration_reason`,
+  `explanation`, per action `probability`, `probability_best`,
+  `evidence_status` and this context's outcomes, and `context_level`
+  (`context`, `level_used`, `own_outcomes_share`, `borrowed_share`,
+  `borrowed_sources`). It is `null` when the API sent none. The README names
+  `GET /v1/learning/decisions/{decision_id}` for the whole explanation.
+  Tests: `tests/test_decision_explanation.py`.
 
 ## 0.5.20 — 2026-12-18
 

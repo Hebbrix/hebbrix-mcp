@@ -1,0 +1,185 @@
+{
+ "_meta": {
+  "api_version": "1.4.73",
+  "constructed": "not a capture: shape follows POST /v1/learning/decisions as documented in the API 1.4.73 OpenAPI description (selection-explanation-v1) and as GET /v1/learning/decisions/{decision_id} returns it; every value is invented",
+  "what": "An auto-mode decision that explored: the learner believed courier best but served locker, with a third of its belief borrowed from other contexts."
+ },
+ "request": {
+  "json": {
+   "baseline_action_key": "courier",
+   "candidates": [
+    {
+     "action_key": "courier"
+    },
+    {
+     "action_key": "locker"
+    }
+   ],
+   "collection_id": "c-fixture",
+   "context": {
+    "region": "north"
+   },
+   "mode": "auto",
+   "policy_key": "dispatch.route"
+  },
+  "method": "POST",
+  "path": "/v1/learning/decisions"
+ },
+ "response": {
+  "action_probability": 0.38,
+  "baseline_action_key": "courier",
+  "behavior_probabilities": {
+   "courier": 0.62,
+   "locker": 0.38
+  },
+  "chosen_action_key": "locker",
+  "decision_id": "dec-fixture-1",
+  "policy_key": "dispatch.route",
+  "policy_version": 3,
+  "reason": "outcome_learner",
+  "recommended_action_key": "locker",
+  "replayed": false,
+  "selection_contract": {
+   "alerts": [],
+   "baseline": {
+    "action": "courier"
+   },
+   "believed_best": {
+    "action": "courier",
+    "basis": "p_best=0.71"
+   },
+   "budget": null,
+   "inputs": {
+    "seed": 7
+   },
+   "permitted_actions": [
+    "courier",
+    "locker"
+   ],
+   "rule": "outcome_learner_v4"
+  },
+  "selection_explanation": {
+   "actions": {
+    "courier": {
+     "completed_outcomes_in_context": 9,
+     "evidence_status": "some_evidence_here",
+     "explorable": true,
+     "interval_90": [
+      0.41,
+      0.83
+     ],
+     "mean": 0.64,
+     "pending_in_context": 1.0,
+     "permitted": true,
+     "probability": 0.62,
+     "probability_best": 0.71,
+     "probability_sources": {
+      "learner_rule": 0.62
+     },
+     "successes_in_context": 6.0
+    },
+    "locker": {
+     "completed_outcomes_in_context": 3,
+     "evidence_status": "little_evidence_here",
+     "explorable": true,
+     "interval_90": [
+      0.15,
+      0.8
+     ],
+     "mean": 0.47,
+     "pending_in_context": 0.0,
+     "permitted": true,
+     "probability": 0.38,
+     "probability_best": 0.29,
+     "probability_sources": {
+      "learner_rule": 0.38
+     },
+     "successes_in_context": 1.0
+    }
+   },
+   "believed_best_action_key": "courier",
+   "believed_best_basis": "courier has the higher posterior probability of being best in this context (0.71).",
+   "blocked_by_conservative_guarantee": [],
+   "chosen_action_key": "locker",
+   "context_level": {
+    "belief_shares": {
+     "exact_context": 0.41,
+     "pooled_with_other_contexts": 0.33,
+     "situation": 0.24,
+     "time_and_number_models": 0.02
+    },
+    "borrowed_share": 0.33,
+    "borrowed_sources": {
+     "calendar_only": 0.05,
+     "fewer_declared_fields": 0.0,
+     "policy_wide": 0.21,
+     "similar_texts": 0.07
+    },
+    "context": {
+     "region": "north"
+    },
+    "context_fields": [
+     "region"
+    ],
+    "departure_probability": 0.12,
+    "explanation": "Two thirds of the belief rests on this region's own outcomes; the rest is pooled from the policy as a whole and similar texts.",
+    "level_used": "exact_context",
+    "method": "hierarchical pooling across declared context levels",
+    "own_outcomes_share": 0.67,
+    "pooled_sources": {
+     "calendar_only": 0.05,
+     "fewer_declared_fields": 0.0,
+     "policy_wide": 0.21,
+     "similar_texts": 0.07
+    },
+    "schema_version": "learner-context-level-v1"
+   },
+   "evidence_as_of": {
+    "corrections_pending": 0,
+    "inbox_rows_applied": 12,
+    "inbox_rows_waiting": 0,
+    "newest_outcome_at": "2027-02-03T10:20:00+00:00",
+    "outcomes_absorbed": 12,
+    "outcomes_in_stored_state": 12,
+    "state_revision": 14,
+    "stored_state": "loaded"
+   },
+   "evidence_window": {
+    "drift_boundary": null,
+    "drift_half_life_outcomes": 100.0,
+    "dynamics": {
+     "change_point": 0.0,
+     "gradual_drift": 0.02,
+     "stationary": 0.98
+    },
+    "explanation": "No change point; outcomes weigh almost equally.",
+    "method": "Bayesian mixture of steady, drifting and change-point rates",
+    "outcomes_absorbed": 12,
+    "policy_change": null,
+    "schema_version": "learner-evidence-window-v1",
+    "situation_change": null,
+    "situation_counts_since_change": false
+   },
+   "explanation": "Served locker with probability 0.38. The learner believes courier is best here (0.71), but locker is still uncertain with 3 completed outcomes in this region, so the posterior sampling rule explored it.",
+   "explorable_actions": [
+    "courier",
+    "locker"
+   ],
+   "exploration_reason": "posterior_uncertainty",
+   "exploratory": true,
+   "permitted_actions": [
+    "courier",
+    "locker"
+   ],
+   "policy_revision": 3,
+   "schema_version": "selection-explanation-v1",
+   "serving_stages": [
+    "learner_rule",
+    "probability_floor"
+   ],
+   "thompson_share": 0.25
+  },
+  "used_baseline": false
+ },
+ "status": 201
+}
