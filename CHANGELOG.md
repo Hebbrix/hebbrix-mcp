@@ -36,6 +36,16 @@
   `borrowed_sources`). It is `null` when the API sent none. The README names
   `GET /v1/learning/decisions/{decision_id}` for the whole explanation.
   Tests: `tests/test_decision_explanation.py`.
+- **Rows say when they held, and the gate says which time it decides
+  (HB-07).** Search rows (`results`, `candidates`, `related`, `history`) and
+  ask citations keep the API's `current_now`, `as_of`, `stated_at`,
+  `valid_from` and `valid_until` when the API sends them (copied, never
+  computed). Search and ask pass the API's top-level `as_of`, and
+  `answer_gate.time_basis` is `requested_time` when the API read the response as
+  of an earlier time, `present` otherwise. A valid answer about an earlier state
+  is still returned; its rows show `current_now: false` when the value has
+  ended since. Tests: `tests/test_time_fields.py` (the same memory asked about
+  in the past and in the present).
 
 ## 0.5.20 — 2026-12-18
 

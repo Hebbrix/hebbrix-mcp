@@ -260,6 +260,8 @@ is typed `[T, "null"]`; they accept exactly the values the full schemas do.
     - `include_history` (bool, default false): also return values that were replaced or ended, as `history` rows (`content`, `valid_until`, `superseded_by`); current answers never include them.
     - `memory_types` (list, optional): only memories of these types: `fact`, `preference`, `event`, `rule`, `procedure` (passed to the API's `memory_types` filter; another value is refused before any request).
     - Every row (`results`, `candidates`, `related`, `history`) carries what the memory is about, as the API states it: `memory_type`, `applies_to` (the names and record identifiers it applies to; an empty list is a general memory, such as a rule for everyone) and `entity_match` (`match`, `partial`, `mismatch`, `unscoped` or `not_applicable`: how `applies_to` compares with the response's `query_entities`). A rule whose `entity_match` is `mismatch` is about another entity and does not decide the asked case. Values outside the API's contract are dropped, and a row's other metadata is never returned.
+    - Every row (`results`, `candidates`, `related`, `history`) and every `hebbrix_ask` citation also carries when it held, copied from the API when the API sent it and never computed here: `stated_at` (when the statement was made), `valid_from` / `valid_until` (when the value held), `current_now` (whether it still holds now) and `as_of` (`{asked, from, until}`: the time the row was read at, for a question about an earlier state).
+    - A question about an earlier state ("which depot did I run in February?") may be read as of that time. The result then carries the API's top-level `as_of`, and `answer_gate.time_basis` is `requested_time`: the gate says whether the rows answer for that time, and a row valid then can have ended since (`current_now: false`). Valid historical answers are kept. Otherwise `time_basis` is `present`. When the API decides a question about an earlier state apart from the present, `historical_decision` (`asks`, `asked_time`, `read_at`, `status`, `answerable`, `memory_ids`, `versions` with `current_now`) carries that decision. The gate alone never establishes that a value holds today: check `current_now`.
     - Unverified matches (the API's `low_confidence` rows) are returned as `candidates` with a note that they are leads to check, not facts to state.
     - When nothing stored answers but related memories exist (the API's closest-match miss, `grounding.status` `closest_match`), the search is an ordinary abstention: no results, `failure_category: unknown_fact`, `answer_gate.action: say_unknown`. Up to three of the closest memories come back in `related`, with a note that they are context only: never the answer, never evidence, and never to be applied to the asked case.
     - When the API returns only uncalibrated nearest-neighbour candidates with no lexical anchor, the adapter verifies them with calibrated retrieval before returning them.
@@ -615,7 +617,10 @@ not send them); the verbatim API fields below appear when the API sends them, an
 | `answer_gate` | The answer decision below |
 
 `answer_gate` is `{ready, safe_to_answer, reason, action, require_ready:
-{safe_to_answer, reason, action}}`. It is derived only from those REST fields,
+{safe_to_answer, reason, action}, time_basis}`. `time_basis` is
+`requested_time` when the API read the response as of an earlier time (its
+top-level `as_of`, passed through) and `present` otherwise; see
+[hebbrix_search](#available-tools). It is derived only from those REST fields,
 exactly as the Python SDK derives it: `safe_to_answer` equals
 `should_answer(response)` and `require_ready.safe_to_answer` equals
 `should_answer(response, require_ready=True)` on the same REST response

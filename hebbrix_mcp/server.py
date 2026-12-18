@@ -2501,7 +2501,21 @@ def _answer_gate(
         "ready": _index_ready(data),
         **decide(False),
         "require_ready": decide(True),
+        "time_basis": _time_basis(data),
     }
+
+
+def _time_basis(data: Any) -> str:
+    """The time the gate's decision is about (API 1.4.73).
+
+    ``requested_time`` when the API read the page as of an earlier time (its
+    top-level ``as_of``): the rows, answer_status and so the gate describe the
+    state then, and a row valid then may have ended since (its ``current_now``
+    says whether it still holds). Otherwise ``present``: answer_status decides
+    about now, and a question about an earlier state is decided apart, in
+    ``historical_decision``.
+    """
+    return "requested_time" if isinstance(data, dict) and _as_of(data.get("as_of")) else "present"
 
 
 # Reasoning failures that say nothing about the question: the service could
@@ -2789,6 +2803,44 @@ def _decision_fields(row: dict[str, Any]) -> dict[str, Any]:
     return fields
 
 
+# When a row's statement was made and when it held, as the API states it (API
+# 1.4.73): stated_at is when the statement was made; valid_from / valid_until
+# bound when the value held; current_now says whether it still holds now; as_of
+# is the time the row was read at, for a question about an earlier state.
+# Copied, never computed or substituted for one another.
+_TIME_KEYS = ("stated_at", "valid_from", "valid_until")
+_TIME_CHARS = 64
+
+
+def _as_of(value: Any) -> Optional[dict[str, Optional[str]]]:
+    """The API's as_of reading time ({asked, from, until}), else None."""
+    if not isinstance(value, dict):
+        return None
+    out = {key: value[key] for key in ("asked", "from", "until")
+           if key in value and (value[key] is None or (
+               isinstance(value[key], str) and len(value[key]) <= _TIME_CHARS))}
+    return out if any(item is not None for item in out.values()) else None
+
+
+def _time_fields(row: dict[str, Any]) -> dict[str, Any]:
+    """The row's validated time fields, each only when the API sent it."""
+    fields: dict[str, Any] = {
+        key: row[key] for key in _TIME_KEYS
+        if isinstance(row.get(key), str) and 0 < len(row[key]) <= _TIME_CHARS
+    }
+    if isinstance(row.get("current_now"), bool):
+        fields["current_now"] = row["current_now"]
+    if (as_of := _as_of(row.get("as_of"))) is not None:
+        fields["as_of"] = as_of
+    return fields
+
+
+def _as_of_field(data: Any) -> dict[str, Any]:
+    """``{"as_of": ...}`` when the API read the response as of an earlier time."""
+    as_of = _as_of(data.get("as_of")) if isinstance(data, dict) else None
+    return {"as_of": as_of} if as_of is not None else {}
+
+
 def _may_be_outdated(row: dict[str, Any]) -> Optional[list[dict[str, str]]]:
     """A current memory a later write may have made out of date (API 1.4.73:
     metadata.may_be_outdated): the value it may be out of date against and the
@@ -2901,6 +2953,7 @@ def _flagged_rows(
                     if i.get(key):
                         item[key] = i[key]
                 item.update(_decision_fields(i))
+                item.update(_time_fields(i))
                 history.append(item)
             continue
         cached = _cached_write(rid, scope)
@@ -2912,6 +2965,7 @@ def _flagged_rows(
                 if i.get(key):
                     item[key] = i[key]
             item.update(_decision_fields(i))
+            item.update(_time_fields(i))
             candidates.append(item)
     return candidates, history
 
@@ -2939,6 +2993,7 @@ def _related_rows(upstream: dict[str, Any], scope: dict[str, str]) -> list[dict[
             if i.get(key):
                 item[key] = i[key]
         item.update(_decision_fields(i))
+        item.update(_time_fields(i))
         related.append(item)
     return related
 
@@ -3071,6 +3126,7 @@ async def hebbrix_search(
         if "score_calibrated" in i:
             row["score_calibrated"] = bool(i.get("score_calibrated"))
         row.update(_decision_fields(i))
+        row.update(_time_fields(i))
         if (marks := _may_be_outdated(i)) is not None:
             row["may_be_outdated"] = marks
         seen.add(rid)
@@ -3140,6 +3196,8 @@ async def hebbrix_search(
         payload["scope"] = scope
     if (notice := _scope_notice(upstream)) is not None:
         payload["scope_notice"] = notice
+    if (as_of := _as_of(upstream.get("as_of"))) is not None:
+        payload["as_of"] = as_of
     if (decision := _historical_decision(upstream, returned_ids, withheld=withheld)) is not None:
         payload["historical_decision"] = decision
     if pending_writes:
@@ -3774,8 +3832,9 @@ async def _ask(
             and (abstention is None or decided)
         ):
             citations = [
-                _citation(source.get("id"), source.get("content"),
-                          source.get("score"), scope=scope)
+                {**_citation(source.get("id"), source.get("content"),
+                             source.get("score"), scope=scope),
+                 **_time_fields(source)}
                 for source in retrieval["results"][:5]
             ]
             common = {
@@ -3820,6 +3879,7 @@ async def _ask(
                     ),
                     # The citations are returned (as context), not withheld.
                     "evidence_withheld": False,
+                    **_as_of_field(upstream),
                     **reasoning_fields,
                     "failure_category": reasoning_failure,
                     **tail,
@@ -3860,6 +3920,7 @@ async def _ask(
                         for key in ("answer_status", "indexing", "evidence_withheld",
                                     "answer_gate")
                     },
+                    **_as_of_field(retrieval),
                     **leg,
                     **({"reasoning_decision": failed_decision} if failed_decision else {}),
                     "failure_category": None,
@@ -3924,6 +3985,7 @@ async def _ask(
                 # not the fallback search found context rows.
                 abstention=abstention if decided else None,
             ),
+            **_as_of_field(upstream),
             **reasoning_fields,
             "safety_reason": reason,
             "reasoning_disabled": disabled,
@@ -3982,13 +4044,16 @@ async def _ask(
         source_id = _row_id(source)
         score = source.get("score")
         citations.append(
-            _citation(
-                source_id,
-                source.get("content"),
-                round(score, 3) if isinstance(score, (int, float)) else score,
-                spans=spans.get(source_id, []),
-                scope=scope,
-            )
+            {
+                **_citation(
+                    source_id,
+                    source.get("content"),
+                    round(score, 3) if isinstance(score, (int, float)) else score,
+                    spans=spans.get(source_id, []),
+                    scope=scope,
+                ),
+                **_time_fields(source),
+            }
         )
     out = {
         "question": question,
@@ -4009,6 +4074,7 @@ async def _ask(
             category=None,
             reason=None,
         ),
+        **_as_of_field(upstream),
         **reasoning_fields,
         "failure_category": None,
         "synthesis_status": "synthesized",
