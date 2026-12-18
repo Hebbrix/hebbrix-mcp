@@ -1,0 +1,178 @@
+{
+ "captured": "2026-12-18 from api.hebbrix.com (API 1.4.72 gateway, engine 03a050f17), synthetic data in a deleted collection",
+ "request": "POST /v1/memories {content, infer: true, async_dispatch: true} then GET /v1/memory-jobs/{job_id}",
+ "response": {
+  "job_id": "2514e210-8a77-4c4b-a5b6-9bc510b4e6fa",
+  "status": "indexing_pending",
+  "outbox_event_id": null,
+  "readiness_url": null,
+  "created_at": "2026-12-18T00:23:03.470588+00:00",
+  "updated_at": "2026-12-18T00:23:06.393137+00:00",
+  "completed_at": "2026-12-18T00:23:06.393137+00:00",
+  "age_seconds": 3,
+  "attempts": 1,
+  "next_retry_at": null,
+  "phase": "waiting_for_index",
+  "result": {
+   "stages": {
+    "ms": {
+     "load": 5,
+     "plan": 2,
+     "wait": 0,
+     "check": 0,
+     "extract": 1890,
+     "questions": 9,
+     "queue_wait": 8,
+     "absorb_move": 986
+    },
+    "rebased": 1,
+    "took_ms": 2930,
+    "attempts": 1,
+    "job_attempt": 1
+   },
+   "status": "completed",
+   "results": [
+    {
+     "id": "bf474425-45c7-48f3-99ca-c11a738424a7",
+     "event": "UPDATE",
+     "entity": {
+      "names": [],
+      "subject": "user"
+     },
+     "memory": "The user lives in Bergen after moving from Ghent last week, 2026-12-11.",
+     "changed": {
+      "to": [
+       "2026-12-11",
+       "Bergen"
+      ],
+      "from": []
+     },
+     "content": "The user lives in Bergen after moving from Ghent last week, 2026-12-11.",
+     "attribute": "lives_in",
+     "memory_id": "bf474425-45c7-48f3-99ca-c11a738424a7",
+     "memory_type": "fact",
+     "memory_types": [
+      "fact"
+     ],
+     "source_passage": "I moved from Ghent to Bergen last week.",
+     "previous_memory": "The user lives in Ghent.",
+     "previous_memories": [
+      {
+       "id": "c3f624ad-e098-4953-ab98-2b8ac93adea3",
+       "content": "The user lives in Ghent."
+      }
+     ],
+     "previous_memory_id": "c3f624ad-e098-4953-ab98-2b8ac93adea3"
+    }
+   ],
+   "took_ms": 2930,
+   "memories": [
+    {
+     "id": "bf474425-45c7-48f3-99ca-c11a738424a7",
+     "event": "UPDATE",
+     "entity": {
+      "names": [],
+      "subject": "user"
+     },
+     "memory": "The user lives in Bergen after moving from Ghent last week, 2026-12-11.",
+     "changed": {
+      "to": [
+       "2026-12-11",
+       "Bergen"
+      ],
+      "from": []
+     },
+     "content": "The user lives in Bergen after moving from Ghent last week, 2026-12-11.",
+     "attribute": "lives_in",
+     "memory_id": "bf474425-45c7-48f3-99ca-c11a738424a7",
+     "memory_type": "fact",
+     "memory_types": [
+      "fact"
+     ],
+     "source_passage": "I moved from Ghent to Bergen last week.",
+     "previous_memory": "The user lives in Ghent.",
+     "previous_memories": [
+      {
+       "id": "c3f624ad-e098-4953-ab98-2b8ac93adea3",
+       "content": "The user lives in Ghent."
+      }
+     ],
+     "previous_memory_id": "c3f624ad-e098-4953-ab98-2b8ac93adea3"
+    }
+   ],
+   "restated": [],
+   "conflicts": [],
+   "operations": [
+    {
+     "id": "bf474425-45c7-48f3-99ca-c11a738424a7",
+     "event": "UPDATE",
+     "entity": {
+      "names": [],
+      "subject": "user"
+     },
+     "memory": "The user lives in Bergen after moving from Ghent last week, 2026-12-11.",
+     "changed": {
+      "to": [
+       "2026-12-11",
+       "Bergen"
+      ],
+      "from": []
+     },
+     "content": "The user lives in Bergen after moving from Ghent last week, 2026-12-11.",
+     "attribute": "lives_in",
+     "memory_id": "bf474425-45c7-48f3-99ca-c11a738424a7",
+     "memory_type": "fact",
+     "memory_types": [
+      "fact"
+     ],
+     "source_passage": "I moved from Ghent to Bergen last week.",
+     "previous_memory": "The user lives in Ghent.",
+     "previous_memories": [
+      {
+       "id": "c3f624ad-e098-4953-ab98-2b8ac93adea3",
+       "content": "The user lives in Ghent."
+      }
+     ],
+     "previous_memory_id": "c3f624ad-e098-4953-ab98-2b8ac93adea3"
+    }
+   ],
+   "redactions": [],
+   "searchable": true,
+   "collection_id": "5e9413b8-b28e-4f6d-9464-6b34125a697b",
+   "created_count": 0,
+   "deleted_count": 0,
+   "skipped_count": 0,
+   "updated_count": 1,
+   "may_be_outdated": [
+    {
+     "value": "Ghent",
+     "reason": "home_move",
+     "content": "The user's book club meets at Hawthorn Hall in Ghent.",
+     "moved_to": "Bergen",
+     "memory_id": "c061a689-bcae-4492-a34e-a796bd269ece",
+     "because_of": "bf474425-45c7-48f3-99ca-c11a738424a7"
+    }
+   ],
+   "processing_status": "completed",
+   "index_wait_outcome": "searchable",
+   "keyword_searchable": true
+  },
+  "error": null,
+  "stage_timings": {
+   "queue_ms": 8,
+   "load_ms": 5,
+   "read_ms": 1890,
+   "wait_ms": 0,
+   "plan_ms": 2,
+   "check_ms": 0,
+   "absorb_move_ms": 986,
+   "questions_ms": 9,
+   "commit_ms": 0,
+   "total_ms": 2938,
+   "attempts": 1,
+   "replans": 1,
+   "index_ms": 333,
+   "ready_ms": 3271
+  }
+ }
+}
