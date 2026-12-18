@@ -32,5 +32,5 @@ Configure with env vars:
 """
 from .server import mcp, run
 
-__version__ = "0.5.21"
+__version__ = "0.5.22"
 __all__ = ["__version__", "mcp", "run"]
