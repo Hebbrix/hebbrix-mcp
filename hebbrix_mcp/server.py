@@ -1336,6 +1336,45 @@ def _relative_api_path(poll_url: str, job_id: str) -> str:
     return canonical
 
 
+# What a mark on a kept memory says: the value it may be out of date against, the
+# memory that may have made it so, why (home_move), and for a move where the user
+# moved to.
+_MARK_KEYS = ("value", "memory_id", "reason", "moved_to")
+_MARKED_REASON = (
+    "kept current: this write may have made it out of date (may_be_outdated); "
+    "confirm it with the user or update it"
+)
+
+
+def _marked_kept(result: dict[str, Any], listed: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The memories a write kept current but marked as possibly out of date, as
+    NOOPs. POST /v1/memories lists them beside its operations (may_be_outdated:
+    memory_id, content, value, because_of, reason, moved_to); /v1/memories/process
+    already reports them as NOOP events, so a memory listed is not listed twice."""
+    marks = result.get("may_be_outdated")
+    if not isinstance(marks, list):
+        return []
+    seen = {m.get("id") for m in listed}
+    out = []
+    for mark in marks[:10]:
+        if not isinstance(mark, dict):
+            continue
+        mid = mark.get("memory_id")
+        if not isinstance(mid, str) or not mid or mid in seen:
+            continue
+        seen.add(mid)
+        said = {"value": mark.get("value"), "memory_id": mark.get("because_of"),
+                "reason": mark.get("reason"), "moved_to": mark.get("moved_to")}
+        out.append({
+            "id": mid,
+            "content": mark.get("content") if isinstance(mark.get("content"), str) else None,
+            "event": "NOOP",
+            "reason": _MARKED_REASON,
+            "may_be_outdated": {k: str(v) for k, v in said.items() if isinstance(v, str) and v},
+        })
+    return out
+
+
 def _shape_extraction_result(
     payload: dict[str, Any],
     *,
@@ -1366,10 +1405,11 @@ def _shape_extraction_result(
         mark = item.get("may_be_outdated")
         if isinstance(mark, dict):
             memory["may_be_outdated"] = {
-                key: str(mark[key]) for key in ("value", "memory_id", "reason")
+                key: str(mark[key]) for key in _MARK_KEYS
                 if isinstance(mark.get(key), str) and mark[key]
             }
         memories.append(memory)
+    memories = memories[:10] + _marked_kept(result, memories)
     status = str(
         payload.get("status") or result.get("processing_status") or "completed"
     ).casefold()
@@ -1383,7 +1423,7 @@ def _shape_extraction_result(
         "id": result.get("id") or (memories[0].get("id") if memories else None),
         "extracted": result.get("created_count", result.get("facts_extracted")),
         "updated": result.get("updated_count", result.get("memories_updated")),
-        "memories": memories[:10],
+        "memories": memories,
         "status": status,
         # Only an explicit acknowledgement proves search readiness. A finished
         # job reports it through its readiness receipt (see
@@ -2643,7 +2683,7 @@ def _may_be_outdated(row: dict[str, Any]) -> Optional[list[dict[str, str]]]:
     for mark in marks[:5]:
         if not isinstance(mark, dict):
             continue
-        item = {key: str(mark[key])[:_NAME_CHARS] for key in ("value", "memory_id", "reason")
+        item = {key: str(mark[key])[:_NAME_CHARS] for key in _MARK_KEYS
                 if isinstance(mark.get(key), str) and mark[key].strip()}
         if item:
             out.append(item)

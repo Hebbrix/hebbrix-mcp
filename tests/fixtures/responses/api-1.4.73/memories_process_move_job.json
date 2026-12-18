@@ -1,0 +1,99 @@
+{
+ "captured": "2026-12-18 from api.hebbrix.com (API 1.4.72 gateway, engine 03a050f17), synthetic data in a deleted collection",
+ "request": "POST /v1/memories/process {messages, async_dispatch: true} then GET /v1/memory-jobs/{job_id}",
+ "response": {
+  "job_id": "2d004b9c-4b3c-4f29-a59f-f1bd7b6e6b76",
+  "status": "completed",
+  "outbox_event_id": null,
+  "readiness_url": null,
+  "created_at": "2026-12-18T00:23:09.101171+00:00",
+  "updated_at": "2026-12-18T00:23:12.428949+00:00",
+  "completed_at": "2026-12-18T00:23:12.428949+00:00",
+  "age_seconds": 4,
+  "attempts": 1,
+  "next_retry_at": null,
+  "phase": "completed",
+  "result": {
+   "events": [
+    {
+     "event": "UPDATE",
+     "memory_id": "128879c9-0b6a-4e42-8202-c7f3808c709e",
+     "previous_memory_id": "b4d6c4b9-f6e0-4c30-9805-d543f6c5af9b",
+     "content": "The user lives in Bergen after moving from Ghent, 2026-12-11 (last week).",
+     "previous_content": "The user lives in Ghent.",
+     "revision_sources": [
+      "I moved from Ghent to Bergen last week."
+     ],
+     "reason": "user: lives_in - -> 2026-12-11, Bergen",
+     "memory_type": "fact",
+     "provenance": null,
+     "verification_claim": false
+    },
+    {
+     "event": "NOOP",
+     "memory_id": "ee89e19b-2b1d-4c26-9d6d-83c534660282",
+     "previous_memory_id": null,
+     "content": "The user's book club meets at Hawthorn Hall in Ghent.",
+     "previous_content": null,
+     "revision_sources": null,
+     "reason": "kept current: this write may have made it out of date (metadata.may_be_outdated); confirm it with the user or update it",
+     "memory_type": null,
+     "provenance": null,
+     "verification_claim": false,
+     "may_be_outdated": {
+      "value": "Ghent",
+      "memory_id": "128879c9-0b6a-4e42-8202-c7f3808c709e",
+      "reason": "home_move",
+      "moved_to": "Bergen"
+     }
+    }
+   ],
+   "facts_extracted": 1,
+   "memories_created": 0,
+   "memories_updated": 1,
+   "memories_unchanged": 1,
+   "memories_deleted": 0,
+   "accepted": true,
+   "durable": true,
+   "processing_status": "completed",
+   "searchable": true,
+   "outbox_event_id": null,
+   "status_url": null,
+   "readiness_url": null,
+   "index_wait_outcome": "not_applicable",
+   "dropped": null,
+   "redactions": [],
+   "stage_timings": {
+    "queue_ms": 7,
+    "load_ms": 5,
+    "read_ms": 2247,
+    "wait_ms": 0,
+    "plan_ms": 1,
+    "check_ms": 0,
+    "absorb_move_ms": 1043,
+    "questions_ms": 10,
+    "commit_ms": 0,
+    "total_ms": 3339,
+    "attempts": 1,
+    "replans": 0
+   }
+  },
+  "error": null,
+  "stage_timings": {
+   "queue_ms": 7,
+   "load_ms": 5,
+   "read_ms": 2247,
+   "wait_ms": 0,
+   "plan_ms": 1,
+   "check_ms": 0,
+   "absorb_move_ms": 1043,
+   "questions_ms": 10,
+   "commit_ms": 0,
+   "total_ms": 3339,
+   "attempts": 1,
+   "replans": 0,
+   "index_ms": 638,
+   "ready_ms": 3977
+  }
+ }
+}

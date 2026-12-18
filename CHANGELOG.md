@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.5.20 — 2026-12-18
+
+Checked on production through hosted HTTP and stdio, and in tests on receipts
+captured from production. Same 38 tools.
+
+- **`hebbrix_remember` shows what a move left to confirm.** When the user
+  moves, the API keeps what was tied to the old place current and marks it
+  `may_be_outdated` (the old place, the new home's memory, `home_move`, and
+  `moved_to`). `POST /v1/memories`, the endpoint `hebbrix_remember` uses with
+  `extract=true`, lists those memories beside its operations. 0.5.19 read only
+  the operations, so the receipt showed the new home and nothing to confirm.
+  Each marked memory is now a NOOP with `may_be_outdated`, as
+  `/v1/memories/process` reports it; a memory already reported as an event is
+  not listed twice.
+- **Marks keep `moved_to`**, on search rows and in write receipts. 0.5.19 kept
+  only the value, the memory and the reason.
+- Tests: `tests/test_write_receipt_marks.py` replays two move receipts
+  captured from production (`tests/fixtures/responses/api-1.4.73/`).
+
 ## 0.5.19 — 2026-12-17
 
 Tested against the Hebbrix API 1.4.72 contract and responses captured from the
