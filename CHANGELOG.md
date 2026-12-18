@@ -43,6 +43,24 @@ gained `memory_types`.
 - When the reasoning API abstains normally, `hebbrix_ask` keeps that answer
   even if its fallback search fails; the search's category is reported as
   `retrieval_failure_category`.
+- **A separate decision for questions about the past.** For a question about
+  an earlier state the API (1.4.73) adds `historical_decision`: the time asked
+  about, the period the answering versions were in force, the versions (subject,
+  predicate, validity, whether still current) and whether they answer.
+  `hebbrix_search` passes it on. It is answerable only when the API says so and
+  every version it rests on is among the returned rows; an unknown or
+  conflicting answer never becomes answerable because history was asked for.
+  `answer_gate` still decides about the present, unchanged.
+- **Scope notices.** A read without `user_id` of a collection that also holds
+  end users' memories covers only its shared memories; the API says so in
+  `scope_notice`, and `hebbrix_search` passes it on.
+- **Writes say what they kept.** Extraction receipts keep each change's
+  `previous_memory_id` and `reason`. A stored memory a move may have left out
+  of date is kept current and listed as a `NOOP` with `may_be_outdated` (the
+  value and the memory it may be out of date against); search rows carry
+  `may_be_outdated` too. Confirm it with the user. `hebbrix_remember` of content
+  already stored returns that memory's id with `duplicate: true`, and
+  `hebbrix_remember_many` lists `duplicate_ids`.
 - Tests: requests are checked against the 1.4.72 OpenAPI contract, enum values
   included; 15 sanitized engine responses (answerable, no match, closest match
   with one and three related rows, superseded, conflicting, indexing, degraded,

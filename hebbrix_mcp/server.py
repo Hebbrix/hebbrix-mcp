@@ -1350,13 +1350,26 @@ def _shape_extraction_result(
     for item in items:
         if not isinstance(item, dict):
             continue
-        memories.append(
-            {
-                "id": item.get("id") or item.get("memory_id"),
-                "content": item.get("memory") or item.get("content"),
-                "event": item.get("event"),
+        memory = {
+            "id": item.get("id") or item.get("memory_id"),
+            "content": item.get("memory") or item.get("content"),
+            "event": item.get("event"),
+        }
+        # What a change rests on (API 1.4.73): the memory it replaced, why, and
+        # for a NOOP why a stored memory was kept current (another entity,
+        # stated again, or kept but possibly out of date: confirm with the user).
+        for key in ("previous_memory_id", "reason"):
+            if isinstance(item.get(key), str) and item[key]:
+                memory[key] = item[key]
+        if item.get("duplicate") is True:
+            memory["duplicate"] = True
+        mark = item.get("may_be_outdated")
+        if isinstance(mark, dict):
+            memory["may_be_outdated"] = {
+                key: str(mark[key]) for key in ("value", "memory_id", "reason")
+                if isinstance(mark.get(key), str) and mark[key]
             }
-        )
+        memories.append(memory)
     status = str(
         payload.get("status") or result.get("processing_status") or "completed"
     ).casefold()
@@ -1749,6 +1762,10 @@ async def hebbrix_remember(
     out = {"id": data.get("id"), "status": data.get("processing_status", "pending"),
            "importance": data.get("importance"), **_index_receipt(data),
            "graph_enrichment": "processing"}
+    if data.get("duplicate") is True:
+        # API 1.4.73: the same content is stored already in this scope; this is
+        # that memory's id and nothing new was written.
+        out["duplicate"] = True
     if scope:
         out["scope"] = scope
     return _u(out)
@@ -1833,9 +1850,16 @@ async def hebbrix_remember_many(
     for f, mid in zip(facts, mem_ids):
         if mid:
             _cache_put(mid, f, cid, scope)
+    duplicates = [
+        r.get("id") or r.get("memory_id") for r in (data.get("results") or [])
+        if isinstance(r, dict) and r.get("duplicate") is True
+    ]
     return _u({"created": data.get("created", len(mem_ids)),
                "failed": data.get("failed", 0),
                "memory_ids": mem_ids,
+               # API 1.4.73: facts already stored in this scope are not written
+               # again; their ids are the stored memories'.
+               **({"duplicates": len(duplicates), "duplicate_ids": duplicates} if duplicates else {}),
                "errors": data.get("errors"),
                "processing_status": data.get("processing_status"),
                "searchable": data.get("searchable"),
@@ -2607,6 +2631,87 @@ def _decision_fields(row: dict[str, Any]) -> dict[str, Any]:
     return fields
 
 
+def _may_be_outdated(row: dict[str, Any]) -> Optional[list[dict[str, str]]]:
+    """A current memory a later write may have made out of date (API 1.4.73:
+    metadata.may_be_outdated): the value it may be out of date against and the
+    memory that states it. The memory stays current; confirm it with the user."""
+    metadata = row.get("metadata") if isinstance(row.get("metadata"), dict) else {}
+    marks = metadata.get("may_be_outdated")
+    if not isinstance(marks, list):
+        return None
+    out = []
+    for mark in marks[:5]:
+        if not isinstance(mark, dict):
+            continue
+        item = {key: str(mark[key])[:_NAME_CHARS] for key in ("value", "memory_id", "reason")
+                if isinstance(mark.get(key), str) and mark[key].strip()}
+        if item:
+            out.append(item)
+    return out or None
+
+
+_DECISION_VERSION_KEYS = ("memory_id", "subject", "predicate", "valid_from", "valid_until",
+                          "superseded_by_id")
+
+
+def _historical_decision(
+    upstream: dict[str, Any], returned_ids: list[str], *, withheld: bool
+) -> Optional[dict[str, Any]]:
+    """The engine's separate decision for a question about an earlier state
+    (API 1.4.73 historical_decision): the time asked about, the versions that
+    answer it and whether they do. The current-state gate (answer_gate) is
+    untouched. Answerable only when the engine says so and every supporting
+    version is among the rows returned here; an unknown or conflicting answer
+    never becomes answerable because history was asked for."""
+    decision = upstream.get("historical_decision")
+    if not isinstance(decision, dict) or decision.get("asks") != "earlier_state":
+        return None
+    status = decision.get("status")
+    if status not in ANSWER_STATUSES:
+        return None
+    ids = decision.get("memory_ids")
+    ids = [str(i) for i in ids if isinstance(i, str)] if isinstance(ids, list) else []
+    shown = [i for i in ids if i in returned_ids]
+    versions = []
+    for version in decision.get("versions") if isinstance(decision.get("versions"), list) else []:
+        if isinstance(version, dict) and version.get("memory_id") in shown:
+            item = {key: version[key] for key in _DECISION_VERSION_KEYS
+                    if isinstance(version.get(key), str)}
+            if isinstance(version.get("current_now"), bool):
+                item["current_now"] = version["current_now"]
+            versions.append(item)
+    read_at = decision.get("read_at")
+    answerable = (
+        decision.get("answerable") is True
+        and status == "answerable"
+        and not withheld
+        and bool(ids)
+        and len(shown) == len(ids)
+    )
+    return {
+        "asks": "earlier_state",
+        "asked_time": decision.get("asked_time") if isinstance(decision.get("asked_time"), str) else None,
+        "read_at": (
+            {key: read_at.get(key) for key in ("from", "until")
+             if isinstance(read_at.get(key), (str, type(None)))}
+            if isinstance(read_at, dict) else None
+        ),
+        "status": status,
+        "answerable": answerable,
+        "memory_ids": shown,
+        "versions": versions,
+    }
+
+
+def _scope_notice(upstream: dict[str, Any]) -> Optional[dict[str, str]]:
+    """API 1.4.73: a read without user_id of a collection that also holds end
+    users' memories covered only the collection's shared memories."""
+    notice = upstream.get("scope_notice")
+    if not isinstance(notice, dict) or not isinstance(notice.get("code"), str):
+        return None
+    return {key: str(notice[key]) for key in ("code", "message") if isinstance(notice.get(key), str)}
+
+
 # Verdicts under which flagged rows may be shown beside (never inside) results:
 # the envelope is well formed and the API answered; operational failures and
 # malformed receipts never surface a row.
@@ -2808,6 +2913,8 @@ async def hebbrix_search(
         if "score_calibrated" in i:
             row["score_calibrated"] = bool(i.get("score_calibrated"))
         row.update(_decision_fields(i))
+        if (marks := _may_be_outdated(i)) is not None:
+            row["may_be_outdated"] = marks
         seen.add(rid)
         out.append(row)
     # The API's final order includes outcome, current-state and identity tiers.
@@ -2873,6 +2980,10 @@ async def hebbrix_search(
     }
     if scope:
         payload["scope"] = scope
+    if (notice := _scope_notice(upstream)) is not None:
+        payload["scope_notice"] = notice
+    if (decision := _historical_decision(upstream, returned_ids, withheld=withheld)) is not None:
+        payload["historical_decision"] = decision
     if pending_writes:
         payload["pending_writes"] = pending_writes
     candidates = [c for c in candidates if c["id"] not in seen][:limit]
