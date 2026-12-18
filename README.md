@@ -40,6 +40,7 @@ Works with Claude Desktop, Claude Code, Cursor, Cline, Continue, and any other M
 
 | MCP package | Hosted/API contract | Tool surface | Migration |
 |---|---|---:|---|
+| 0.5.22 | Hebbrix API 1.4.75 / search-safety-v1 | 38 | Search rows keep `freshness`; `hebbrix_ask` and `hebbrix_search` keep the API's `answer_freshness`, `reasoning_hint` and `action_authorization` (whether an answer authorizes an act, said apart from whether it is verified); values outside the documented sets are dropped |
 | 0.5.21 | Hebbrix API 1.4.74 / search-safety-v1 | 38 | `hebbrix_ask` keeps a reasoning abstention: `safe_to_answer: false` and the API's `abstain_reason` even when the fallback search found related rows; `hebbrix_choose_action` returns `selection_explanation`; rows keep `current_now`, `as_of`, `stated_at`, `valid_from` and `valid_until`, and `answer_gate.time_basis` says which time the gate decided |
 | 0.5.20 | Hebbrix API 1.4.73 / search-safety-v1 | 38 | `hebbrix_remember` (extract=true) lists the memories a move kept but marked as possibly out of date, as NOOPs with `may_be_outdated`; every mark keeps `moved_to` |
 | 0.5.19 | Hebbrix API 1.4.72 / search-safety-v1 | 38 | A closest-match search miss is an abstention (`unknown_fact`, related memories as context), not an error; rows keep `entity_match`, `applies_to` and `memory_type`; search `memory_types`; `include_graph` on ask is reported as ignored; `end_user_scope_required` is a typed error naming `user_id` (see the changelog) |

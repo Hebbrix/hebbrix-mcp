@@ -2650,6 +2650,12 @@ def _readiness_fields(
         # API 1.4.30: final = answerable over a fully indexed scope;
         # provisional = answerable from what is indexed so far.
         fields["answer_finality"] = upstream["answer_finality"]
+    if upstream.get("answer_freshness") in ANSWER_FRESHNESS:
+        fields["answer_freshness"] = upstream["answer_freshness"]
+    if (hint := _reasoning_hint(upstream.get("reasoning_hint"))) is not None:
+        fields["reasoning_hint"] = hint
+    if (authorization := _action_authorization(upstream.get("action_authorization"))) is not None:
+        fields["action_authorization"] = authorization
     if isinstance(upstream.get("confidence_reason"), str):
         fields["confidence_reason"] = upstream["confidence_reason"]
     if isinstance(upstream.get("degraded_sources"), list):
@@ -2819,6 +2825,52 @@ def _decision_fields(row: dict[str, Any]) -> dict[str, Any]:
 _TIME_KEYS = ("stated_at", "created_at", "valid_from", "valid_until")
 _TIME_CHARS = 64
 
+# How fresh an answer is, as the API states it (API 1.4.75): ``current`` (a
+# value that holds now), ``may_be_outdated`` (kept current, though a later
+# change may have made it stale, such as a meeting place after the group
+# moved), ``as_of`` (a value read as of an earlier time), ``superseded`` (what
+# was asked has been replaced or ended) and, for the answer only, ``none``
+# (nothing answers). The answer's is the least fresh of the rows it rests on.
+ROW_FRESHNESS = ("current", "may_be_outdated", "as_of", "superseded")
+ANSWER_FRESHNESS = (*ROW_FRESHNESS, "none")
+# Whether reasoning may answer what one memory alone does not (API 1.4.75):
+# ``related_memories_may_answer_together`` with ``recommended: true``, or
+# ``clarify`` when the question's description fits two or more stored things.
+_HINT_REASONS = frozenset({"related_memories_may_answer_together", "clarify"})
+_HINT_IDS_MAX = 50
+_ID_CHARS = re.compile(r"[A-Za-z0-9_.:-]{1,80}")
+# Whether an answer authorizes an act, said apart from whether it is verified.
+_AUTHORIZATION_STATUSES = frozenset({"not_requested", "verify_before_acting"})
+_RULE_DECISIONS = frozenset({"yes", "no", "conditional", "value", "no_rule_applies", "fact"})
+_AUTHORIZATION_REASON_CHARS = 400
+
+
+def _reasoning_hint(value: Any) -> Optional[dict[str, Any]]:
+    """The API's validated reasoning_hint, else None."""
+    if not isinstance(value, dict) or not isinstance(value.get("recommended"), bool):
+        return None
+    reason, ids = value.get("reason"), value.get("memory_ids")
+    if reason is not None and reason not in _HINT_REASONS:
+        return None
+    if not isinstance(ids, list) or len(ids) > _HINT_IDS_MAX or not all(
+            isinstance(i, str) and _ID_CHARS.fullmatch(i) for i in ids):
+        return None
+    return {"recommended": value["recommended"], "reason": reason, "memory_ids": list(ids)}
+
+
+def _action_authorization(value: Any) -> Optional[dict[str, Any]]:
+    """The API's validated action_authorization, else None."""
+    if not isinstance(value, dict) or not isinstance(value.get("requested"), bool) \
+            or value.get("status") not in _AUTHORIZATION_STATUSES:
+        return None
+    decision = value.get("rule_decision")
+    out: dict[str, Any] = {"requested": value["requested"], "status": value["status"],
+                           "rule_decision": decision if decision in _RULE_DECISIONS else None}
+    reason = value.get("reason")
+    if isinstance(reason, str) and 0 < len(reason) <= _AUTHORIZATION_REASON_CHARS:
+        out["reason"] = reason
+    return out
+
 
 def _as_of(value: Any) -> Optional[dict[str, Optional[str]]]:
     """The API's as_of reading time ({asked, from, until}), else None."""
@@ -2840,6 +2892,8 @@ def _time_fields(row: dict[str, Any]) -> dict[str, Any]:
         fields["current_now"] = row["current_now"]
     if (as_of := _as_of(row.get("as_of"))) is not None:
         fields["as_of"] = as_of
+    if row.get("freshness") in ROW_FRESHNESS:
+        fields["freshness"] = row["freshness"]
     return fields
 
 

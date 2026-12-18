@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.5.22 — 2026-12-18
+
+Released with Hebbrix API 1.4.75. Same 38 tools; the answer gate is unchanged
+(every 0.5.21 safeguard is kept).
+
+- **Freshness on every row and answer.** Search rows keep the API's
+  `freshness` (`current`, `may_be_outdated`, `as_of`, `superseded`), and
+  `hebbrix_search` / `hebbrix_ask` keep `answer_freshness` (the least fresh of
+  the rows the answer rests on, or `none`). A value kept current though a later
+  change may have made it stale is `may_be_outdated`, not `current`.
+- **Answerability apart from authorization (HB-15C).** `hebbrix_ask` and
+  `hebbrix_search` keep the API's `action_authorization`: `requested` (the
+  message asks for an act), `status` (`not_requested` or
+  `verify_before_acting`), the stored rule's `rule_decision` when one decided,
+  and a short `reason`. `answer_gate.safe_to_answer` still says only whether
+  the factual answer may be presented.
+- **Reasoning hint.** `reasoning_hint` (`recommended`, `reason`:
+  `related_memories_may_answer_together` or `clarify`, `memory_ids`) says when
+  reasoning may answer from several memories together, or when the question's
+  description fits more than one stored thing.
+- Values outside the documented sets, malformed ids and over-long reasons are
+  dropped, never passed on. Tests: `tests/test_answer_freshness_fields.py`.
+
 ## 0.5.21 — 2026-12-18
 
 Released with Hebbrix API 1.4.74. Checked against production (API 1.4.74) over
