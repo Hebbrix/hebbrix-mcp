@@ -310,7 +310,7 @@ These tools never grant permission.
 
 **Reasoning & account**
 
-- `hebbrix_ask` - **One-call GraphRAG.** Ask a natural-language question; it searches memory, synthesizes an answer with an LLM, and cites the memory ids it used. If synthesis abstains while authoritative search has grounded evidence, it returns that evidence as `synthesis_status: "retrieval_only"` instead of silently losing recall or pretending synthesis succeeded. Accepts `user_id` / `agent_id` / `run_id`. `include_graph` is deprecated and has no effect (the reasoning API has no graph option): it is accepted for compatibility, never sent, and an answer to a call that passed it says so in `ignored_arguments`.
+- `hebbrix_ask` - **One-call GraphRAG.** Ask a natural-language question; it searches memory, synthesizes an answer with an LLM, and cites the memory ids it used. When the reasoning call returns no answer it runs one fallback search, whose rows come back as `synthesis_status: "retrieval_only"` citations. Whether those rows may be stated follows one precedence (see [Answer precedence](#answer-precedence-in-hebbrix_ask)): a reasoning abstention (for example `abstain_reason: "mandatory_evidence_missing"`) outranks the fallback search, so the rows are context and `answer_gate` abstains; only a reasoning call that decided nothing (a timeout, an outage, exhausted quota) lets an answerable fallback search answer. Accepts `user_id` / `agent_id` / `run_id`. `include_graph` is deprecated and has no effect (the reasoning API has no graph option): it is accepted for compatibility, never sent, and an answer to a call that passed it says so in `ignored_arguments`.
     - Each citation is `{id, content, score, passage, truncated, content_length}`. `content` is the API's verbatim supporting passage for that memory (`passage: "supporting_span"`) when the API reports one, otherwise the whole memory (`"full_content"`), cut only beyond 4,000 characters (`"leading_characters"`). Whenever `content` is not the whole memory, `truncated` is `true` and `fetch_full_content` names the `hebbrix_get` call (with the same scope) that returns all of it.
 - `hebbrix_confidence` - Read separate memory support and action-confidence signals,
   with ASK/REVIEW/ACT advice. Pass policy/action/context for exact configured
@@ -587,6 +587,7 @@ not send them); the verbatim API fields below appear when the API sends them, an
 | `no_match`, `abstain_recommended` | Abstention flags (true whenever evidence is withheld) |
 | `confidence_reason`, `degraded_sources` | Search only, verbatim from the API |
 | `decision_abstained`, `abstain_reason`, `reasoning_status` | Ask only, verbatim from the reasoning API |
+| `reasoning_decision` | Ask only, on a fallback answer after a failed reasoning call: that call's `decision_abstained` / `abstain_reason`, kept apart from the answer |
 | `evidence_withheld`, `failure_category`, `safety_reason` | Whether and why this adapter withheld evidence |
 | `answer_gate` | The answer decision below |
 
@@ -600,6 +601,42 @@ exactly as the Python SDK derives it: `safe_to_answer` equals
 whenever this adapter withheld the evidence. `action` is one of `answer`,
 `ask_user`, `say_no_longer_current`, `abstain`, `retry`, `say_unknown`,
 `verify_authorization` or `use_as_context`.
+
+No search or ask result carries `answer_gate.safe_to_answer: true` (or
+`require_ready.safe_to_answer: true`) beside an abstention: `no_match`,
+`abstain_recommended`, `decision_abstained` or `evidence_withheld` set, an
+`abstain_reason`, `failure_category` or `safety_reason`, or an `answer_status`
+other than `answerable`. Every result is checked against that invariant before it
+is returned; a result that would break it leaves with both gate levels closed
+(`action: abstain`, the abstention as `reason`).
+
+### Answer precedence in hebbrix_ask
+
+`hebbrix_ask` combines up to two API calls: `POST /v1/search/reason` and, when
+that returns no answer, one fallback `POST /v1/search`. Their verdicts rank:
+
+1. **The reasoning layer's abstention.** When the reasoning response abstained
+   (`decision_abstained`, an `abstain_reason`, `no_match`,
+   `abstain_recommended`, or a non-answerable `answer_status`) and it is not a
+   transient failure, its decision stands. The fallback search's rows are
+   returned as `citations` with `synthesis_status: "retrieval_only"` and
+   `answer: null`: context to show or check, never the answer. `answer_gate` and
+   `answer_gate.require_ready` both say `safe_to_answer: false`, with the API's
+   `abstain_reason` as `reason` (for example `mandatory_evidence_missing`) and the
+   reasoning response's action (`say_unknown` for `no_relevant_memory`, `retry`
+   while indexing). `answer_status`, `abstain_recommended`, `decision_abstained`,
+   `abstain_reason` and `failure_category` are the reasoning response's.
+2. **The fallback search's answerability.** When the reasoning call decided
+   nothing (a timeout, a 5xx, an outage, a degraded pipeline, exhausted quota),
+   the fallback search's own gate applies, so an answerable search still
+   answers. `reasoning_failure_category` names what failed, and any abstention
+   fields the failed call carried move to `reasoning_decision` so they never sit
+   beside an open gate.
+3. **Index readiness.** Within either verdict, `ready` and
+   `require_ready` report whether the scope was fully indexed.
+
+A reasoning response this adapter cannot trust (`malformed_evidence_receipt`)
+that also abstained fails closed with no citations.
 
 For high-stakes flows (money, health, actions), answer only when
 `answer_gate.require_ready.safe_to_answer` is true and otherwise follow
@@ -620,7 +657,9 @@ The error content is the same JSON payload with `ok: false`. An ordinary
 abstention is a successful result with no evidence: `unknown_fact`,
 `synthesis_abstention`, `unverified_candidates` or `index_pending`. An ask that
 recovers through its retrieval-only fallback succeeds and reports the failed leg
-in `reasoning_failure_category`.
+in `reasoning_failure_category`; when the reasoning call abstained, the result
+also keeps the reasoning call's `failure_category` and a closed `answer_gate`
+(see [Answer precedence](#answer-precedence-in-hebbrix_ask)).
 
 Every search and ask envelope (including the ask fallback's search) passes one
 fail-closed check before any evidence or answer is returned. Evidence and answers

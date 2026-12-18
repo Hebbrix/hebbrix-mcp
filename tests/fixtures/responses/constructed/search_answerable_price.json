@@ -1,0 +1,185 @@
+{
+ "_meta": {
+  "api_version": "1.4.73",
+  "constructed": "not a capture: shape follows the API 1.4.72/1.4.73 responses captured in tests/fixtures/responses/api-1.4.72 and api-1.4.73; every value is invented (ids cst-NN, c-fixture, req-fixture, fixture-user)",
+  "what": "The positive control: the price of the replacement venue is stated, and the search page answers it."
+ },
+ "request": {
+  "json": {
+   "collection_id": "c-fixture",
+   "limit": 5,
+   "query": "What did the replacement Corrow offsite venue cost?",
+   "user_id": "fixture-user"
+  },
+  "method": "POST",
+  "path": "/v1/search"
+ },
+ "response": {
+  "abstain_recommended": false,
+  "answer_coverage": {
+   "checked": true,
+   "complete": true,
+   "parts": [
+    {
+     "asks": "the replacement Corrow offsite venue price",
+     "beyond_limit": false,
+     "memory_ids": [
+      "cst-04"
+     ],
+     "status": "supported",
+     "verify_live": false
+    }
+   ],
+   "recovery": {
+    "added": 0,
+    "ran": false
+   },
+   "verify_live": false
+  },
+  "answer_finality": "final",
+  "answer_status": "answerable",
+  "cache_hit": false,
+  "confidence_reason": "calibrated_match",
+  "coverage_status": "not_applicable",
+  "degraded": false,
+  "degraded_sources": [],
+  "evidence_claims": [
+   {
+    "claim_text": "Pellam Hall confirmed the Corrow planning offsite booking at GBP 720 for the day.",
+    "contract_version": "claim-grounding-v65",
+    "memory_id": "cst-04",
+    "requested_attribute": null,
+    "requested_predicate": null,
+    "source_memory_id": "cst-04",
+    "status": "supported"
+   }
+  ],
+  "evidence_ids": [
+   "cst-04"
+  ],
+  "feedback_reranking_applied": false,
+  "grounding": {
+   "answerability": "answerable",
+   "applied": true,
+   "contract_version": "claim-grounding-v65",
+   "coverage_status": "judged",
+   "grounded": true,
+   "mode": "strict",
+   "status": "supported",
+   "supported_memory_ids": [
+    "cst-04"
+   ]
+  },
+  "indexing": {
+   "answer_risk": "none",
+   "capped": false,
+   "failed_memories": 0,
+   "keyword_only_memories": 0,
+   "pending_memories": 0,
+   "pending_writes": 0,
+   "status": "ready"
+  },
+  "low_confidence_count": 0,
+  "model_calls": [],
+  "no_match": false,
+  "outcome_reranking_applied": false,
+  "processing_time_ms": 512.4,
+  "provider_tokens": {
+   "calls": 0,
+   "completion_tokens": 0,
+   "prompt_tokens": 0
+  },
+  "query": "What did the replacement Corrow offsite venue cost?",
+  "query_confidence": 0.81,
+  "query_entities": [
+   "Corrow"
+  ],
+  "ranking_fallback_applied": false,
+  "request_id": "req-fixture",
+  "results": [
+   {
+    "access_count": 0,
+    "agent_id": null,
+    "applies_to": [
+     "Pellam Hall",
+     "Corrow planning offsite"
+    ],
+    "collection_id": "c-fixture",
+    "conflict_status": "none",
+    "content": "Pellam Hall confirmed the Corrow planning offsite booking at GBP 720 for the day.",
+    "created_at": "2026-12-18T09:15:22.700000+00:00",
+    "current_now": true,
+    "entity_match": "match",
+    "evidence_role": "answer",
+    "feedback_boost": 0.0,
+    "flag_reason": null,
+    "id": "cst-04",
+    "importance": 0.5,
+    "is_current": true,
+    "keyword_searchable": true,
+    "last_accessed_at": "2026-12-18T09:15:22.700000+00:00",
+    "low_confidence": false,
+    "low_confidence_reason": null,
+    "memory_id": "cst-04",
+    "memory_type": "event",
+    "metadata": {
+     "grounding": {
+      "contract_version": "claim-grounding-v65",
+      "grounded": true,
+      "judged_as": "question",
+      "mode": "strict",
+      "revision_status": "current",
+      "status": "supported",
+      "support_basis": "relevance_judged"
+     },
+     "lineage": {
+      "current_memory_id": "cst-04",
+      "is_current": true,
+      "superseded_by": null,
+      "valid_from": "2026-12-18T09:15:22.700000+00:00"
+     },
+     "memory_type": "event"
+    },
+    "normalized_score": 0.92,
+    "outcome_boost": 0.0,
+    "processing_status": "completed",
+    "rank": 1,
+    "relation": "other",
+    "relevance_score": 0.92,
+    "revision_status": "current",
+    "run_id": null,
+    "score": 0.92,
+    "score_calibrated": true,
+    "searchable": true,
+    "source": "hybrid_search",
+    "source_memory_id": "cst-04",
+    "source_reference": "",
+    "source_type": "conversation",
+    "state": "current",
+    "stated_at": "2026-12-18T09:15:22.700000+00:00",
+    "subject": "user",
+    "superseded_by": null,
+    "superseded_by_id": null,
+    "type": "memory",
+    "updated_at": "2026-12-18T09:15:22.700000+00:00",
+    "user_id": "fixture-user",
+    "valid_from": "2026-12-18T09:15:22.700000+00:00",
+    "valid_to": null,
+    "valid_until": null,
+    "value_conflicts": [],
+    "values": [
+     "GBP 720"
+    ],
+    "verification_claim": false
+   }
+  ],
+  "safety_contract_version": "search-safety-v1",
+  "scores_calibrated": true,
+  "search_type": "hybrid",
+  "subject_binding": null,
+  "took_ms": 512.4,
+  "total": 1,
+  "view": null
+ },
+ "status": 200
+}

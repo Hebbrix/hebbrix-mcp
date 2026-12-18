@@ -1,0 +1,29 @@
+{
+ "_meta": {
+  "api_version": "1.4.73",
+  "constructed": "not a capture: shape follows the API 1.4.72/1.4.73 responses captured in tests/fixtures/responses/api-1.4.72 and api-1.4.73; every value is invented (ids cst-NN, c-fixture, req-fixture, fixture-user)",
+  "what": "The reasoning API ran out of time: HTTP 504 with the API's http_exception envelope (model_timeout, retryable). No decision about the question was made."
+ },
+ "request": {
+  "json": {
+   "collection_id": "c-fixture",
+   "query": "What did the replacement Corrow offsite venue cost?",
+   "user_id": "fixture-user"
+  },
+  "method": "POST",
+  "path": "/v1/search/reason"
+ },
+ "response": {
+  "error": {
+   "message": {
+    "error": "model_timeout",
+    "message": "The model did not complete in time. Please retry the request.",
+    "retryable": true
+   },
+   "request_id": "req-fixture",
+   "status_code": 504,
+   "type": "http_exception"
+  }
+ },
+ "status": 504
+}

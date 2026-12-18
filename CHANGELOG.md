@@ -1,5 +1,32 @@
 # Changelog
 
+## Unreleased
+
+- **A reasoning abstention outranks the fallback search (HB-15).** When
+  `POST /v1/search/reason` abstained (for example `abstain_reason:
+  "mandatory_evidence_missing"`) and the fallback `POST /v1/search` called
+  related rows answerable, 0.5.20 returned `decision_abstained: true` beside
+  `answer_gate.safe_to_answer: true` and `action: answer`. `hebbrix_ask` now
+  keeps the reasoning layer's verdict: both gate levels say
+  `safe_to_answer: false` with the API's `abstain_reason` as `reason` and its
+  action (`say_unknown`, or `retry` while indexing), `answer_status` and
+  `abstain_recommended` are the reasoning response's, and the fallback rows stay
+  as `retrieval_only` citations with `answer: null`. A reasoning call that
+  decided nothing (timeout, 5xx, outage, degraded pipeline, quota) still lets an
+  answerable fallback search answer; the failed call's abstention fields then
+  move to the new `reasoning_decision` object. The precedence is documented in
+  the README.
+- **One gate invariant on every search and ask result:** no
+  `safe_to_answer: true` beside an abstention flag, abstention reason, failure
+  or non-answerable `answer_status`. A result that would break it is returned
+  with both gate levels closed. A reasoning envelope that names an
+  `abstain_reason` while carrying an answer or `answer_status: answerable` is
+  now a `malformed_evidence_receipt`, like one that sets `decision_abstained`.
+- Tests: `tests/test_reasoning_abstention.py` (constructed fixtures in
+  `tests/fixtures/responses/constructed/`, invented values) and the seeded
+  property test `tests/test_gate_invariant_property.py` (1,500 combinations of
+  reasoning and search responses).
+
 ## 0.5.20 — 2026-12-18
 
 Checked on production through hosted HTTP and stdio, and in tests on receipts
