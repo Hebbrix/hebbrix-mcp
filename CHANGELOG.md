@@ -1,5 +1,82 @@
 # Changelog
 
+## 0.5.19 — 2026-12-17
+
+Tested against the Hebbrix API 1.4.72 contract and responses captured from the
+memory engine, over stdio and hosted HTTP. Same 38 tools; `hebbrix_search`
+gained `memory_types`.
+
+- **A search miss is an answer, not an error.** When nothing stored answers a
+  question but related memories exist (another customer's rule, another
+  depot), the API returns them as a closest match. 0.5.18 read that page as a
+  malformed evidence receipt and failed the tool call, so an agent retried or
+  reported an outage instead of saying it did not know. `hebbrix_search` and
+  `hebbrix_ask` now return an ordinary abstention: `failure_category:
+  unknown_fact`, `answer_gate.safe_to_answer: false`, no results, evidence or
+  citations. The related memories come back separately as `related`, with a
+  note that they are context only, never the answer. A closest-match page that
+  contradicts itself (claims evidence, an answer, more than three rows, a row
+  not flagged) is still refused as malformed, and a degraded one is still a
+  service failure. While a write is still indexing, a list question the API
+  withholds is now `index_pending` (retry) instead of an error.
+- **Rows say what they are about.** Search rows (results, candidates, history
+  and related) keep `entity_match`, `applies_to` and `memory_type` (rule,
+  procedure, preference, fact, event), validated; other metadata is still not
+  passed on. Search returns `query_entities`. Check `applies_to` and
+  `entity_match` before applying a rule to the case asked about.
+- **`memory_types` on `hebbrix_search`**: only memories of these kinds, for
+  example `["rule", "procedure"]` for reusable lessons. Unknown kinds are
+  refused before any request.
+- **`include_graph` on `hebbrix_ask`** is kept for compatibility but has never
+  had an effect (the reasoning API has no graph option). The description now
+  says so, and a call that passes it gets `ignored_arguments` saying it was
+  ignored. It is not sent to the API.
+- **End-user scope refusals are typed.** A collection with `require_user_id`
+  refuses a read that names no end user. Every tool already failed, but the
+  error had no code and did not mention user_id. It now carries `error_code:
+  end_user_scope_required`, `required_scope: ["user_id"]` and what to pass or
+  pin (`HEBBRIX_USER_ID` locally, the `X-Hebbrix-User-Id` header on a hosted
+  server). `hebbrix_ask` no longer runs its fallback search after such a
+  refusal. The `context` prompt, the `hebbrix://profile` resource and the
+  `hebbrix-mcp profile` command say the profile was not read instead of
+  showing it as empty.
+- When the reasoning API abstains normally, `hebbrix_ask` keeps that answer
+  even if its fallback search fails; the search's category is reported as
+  `retrieval_failure_category`.
+- **A separate decision for questions about the past.** For a question about
+  an earlier state the API (1.4.73) adds `historical_decision`: the time asked
+  about, the period the answering versions were in force, the versions (subject,
+  predicate, validity, whether still current) and whether they answer.
+  `hebbrix_search` passes it on. It is answerable only when the API says so and
+  every version it rests on is among the returned rows; an unknown or
+  conflicting answer never becomes answerable because history was asked for.
+  `answer_gate` still decides about the present, unchanged.
+- **Scope notices.** A read without `user_id` of a collection that also holds
+  end users' memories covers only its shared memories; the API says so in
+  `scope_notice`, and `hebbrix_search` passes it on.
+- **Writes say what they kept.** Extraction receipts keep each change's
+  `previous_memory_id` and `reason`. A stored memory a move may have left out
+  of date is kept current and listed as a `NOOP` with `may_be_outdated` (the
+  value and the memory it may be out of date against); search rows carry
+  `may_be_outdated` too. Confirm it with the user. `hebbrix_remember` of content
+  already stored returns that memory's id with `duplicate: true`, and
+  `hebbrix_remember_many` lists `duplicate_ids`.
+- Tests: requests are checked against the 1.4.72 OpenAPI contract, enum values
+  included; 15 sanitized engine responses (answerable, no match, closest match
+  with one and three related rows, superseded, conflicting, indexing, degraded,
+  fast, reasoning, scope refusal) are replayed through the stdio server
+  (`tests/fixtures/responses/api-1.4.72/`); a seeded property test checks that
+  no change to a closest-match page turns it into an answer.
+
+Upgrade notes:
+
+- A closest-match miss is no longer an MCP error. Code that treated any
+  `isError` from search as "say you don't know" keeps working; code that
+  checks `failure_category == "unknown_fact"` now sees these misses too.
+- Set `require_user_id` on every collection that holds end-user memories; an
+  unscoped call then fails with `end_user_scope_required` instead of reading
+  across users.
+
 ## 0.5.18 — 2026-12-12
 
 Tested end to end against the Hebbrix API 1.4.69 contract and the memory

@@ -31,6 +31,7 @@ class MockBackend:
 
     def __init__(self) -> None:
         self.routes: dict[tuple[str, str], Route] = {}
+        self.default: Optional[Route] = None
         self.requests: list[dict[str, Any]] = []
         backend = self
 
@@ -56,7 +57,7 @@ class MockBackend:
                     "authorization": self.headers.get("authorization"),
                 }
                 backend.requests.append(request)
-                route = backend.routes.get((self.command, url.path))
+                route = backend.routes.get((self.command, url.path), backend.default)
                 if route is None:
                     status, payload = 404, {"detail": "Not found"}
                 elif callable(route):
@@ -81,8 +82,11 @@ class MockBackend:
     def base(self) -> str:
         return f"http://127.0.0.1:{self.server.server_address[1]}/v1"
 
-    def reset(self, routes: Optional[dict[tuple[str, str], Route]] = None) -> None:
+    def reset(self, routes: Optional[dict[tuple[str, str], Route]] = None,
+              default: Optional[Route] = None) -> None:
+        """Program the routes; ``default`` answers every other request (else 404)."""
         self.routes = dict(routes or {})
+        self.default = default
         self.requests.clear()
 
     def sent(self, method: str, path: str) -> list[dict[str, Any]]:
@@ -131,6 +135,22 @@ class StdioMCP:
         return asyncio.run_coroutine_threadsafe(
             self.session.list_tools(), self._loop
         ).result(timeout=60).tools
+
+    def get_prompt(self, name: str) -> str:
+        """A prompt's text exactly as a client receives it."""
+        result = asyncio.run_coroutine_threadsafe(
+            self.session.get_prompt(name), self._loop
+        ).result(timeout=60)
+        return "\n".join(m.content.text for m in result.messages)
+
+    def read_resource(self, uri: str) -> str:
+        """A resource's text exactly as a client receives it."""
+        from pydantic import AnyUrl
+
+        result = asyncio.run_coroutine_threadsafe(
+            self.session.read_resource(AnyUrl(uri)), self._loop
+        ).result(timeout=60)
+        return "\n".join(c.text for c in result.contents)
 
     def call(self, name: str, **arguments: Any) -> tuple[bool, dict[str, Any]]:
         """Call a tool; return (isError, payload) exactly as a client sees them."""

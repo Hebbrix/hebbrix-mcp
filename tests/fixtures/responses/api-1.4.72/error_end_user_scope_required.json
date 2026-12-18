@@ -1,0 +1,20 @@
+{
+ "_meta": {
+  "api_version": "1.4.72",
+  "engine": "Hebbrix Core 2.0.0-core (local), captured 2026-12-17",
+  "sanitized": "ids renumbered",
+  "what": "An unscoped read of a require_user_id collection (search, reason, list, get, history, profile, graph and confidence routes all answer the same)."
+ },
+ "request": {
+  "json": {
+   "collection_id": "c-fixture",
+   "query": "Where are spare badges kept?"
+  },
+  "method": "POST",
+  "path": "/v1/search"
+ },
+ "response": {
+  "error": "end_user_scope_required"
+ },
+ "status": 400
+}

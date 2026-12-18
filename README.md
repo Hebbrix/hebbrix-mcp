@@ -40,6 +40,7 @@ Works with Claude Desktop, Claude Code, Cursor, Cline, Continue, and any other M
 
 | MCP package | Hosted/API contract | Tool surface | Migration |
 |---|---|---:|---|
+| 0.5.19 | Hebbrix API 1.4.72 / search-safety-v1 | 38 | A closest-match search miss is an abstention (`unknown_fact`, related memories as context), not an error; rows keep `entity_match`, `applies_to` and `memory_type`; search `memory_types`; `include_graph` on ask is reported as ignored; `end_user_scope_required` is a typed error naming `user_id` (see the changelog) |
 | 0.5.18 | Hebbrix API 1.4.69 / search-safety-v1 | 38 | Works with only `HEBBRIX_API_KEY` set; fixes for the 1.4.69 API: outcome-learning setup, profile, graph readiness and timelines, timeouts and safe retries of writes; search `fast` and `include_history`; pinned scope on procedures, learning and the profile. An agent-pinned session now has its own learning policies (see the changelog) |
 | 0.5.17 | Hebbrix API 1.4 / search-safety-v1 | 38 | Search-first tool guidance; the tool list costs about half the tokens (same tools and arguments) |
 | 0.5.16 | Hebbrix API 1.4 / search-safety-v1 | 38 | Documentation only: binding each end user's scope, with hosted and local examples |
@@ -256,7 +257,10 @@ is typed `[T, "null"]`; they accept exactly the values the full schemas do.
     - `min_score` (float, default 0.0): drop weak matches — zero-relevance padding is always dropped; raise this to filter noise so you don't pay tokens for it.
     - `fast` (bool, default false): skip the API's answer verification (about 0.1 s instead of about 1 s). Fast rows are unverified, so they come back as `candidates`, never as answerable `results`; use it to browse or to check whether anything is stored.
     - `include_history` (bool, default false): also return values that were replaced or ended, as `history` rows (`content`, `valid_until`, `superseded_by`); current answers never include them.
+    - `memory_types` (list, optional): only memories of these types: `fact`, `preference`, `event`, `rule`, `procedure` (passed to the API's `memory_types` filter; another value is refused before any request).
+    - Every row (`results`, `candidates`, `related`, `history`) carries what the memory is about, as the API states it: `memory_type`, `applies_to` (the names and record identifiers it applies to; an empty list is a general memory, such as a rule for everyone) and `entity_match` (`match`, `partial`, `mismatch`, `unscoped` or `not_applicable`: how `applies_to` compares with the response's `query_entities`). A rule whose `entity_match` is `mismatch` is about another entity and does not decide the asked case. Values outside the API's contract are dropped, and a row's other metadata is never returned.
     - Unverified matches (the API's `low_confidence` rows) are returned as `candidates` with a note that they are leads to check, not facts to state.
+    - When nothing stored answers but related memories exist (the API's closest-match miss, `grounding.status` `closest_match`), the search is an ordinary abstention: no results, `failure_category: unknown_fact`, `answer_gate.action: say_unknown`. Up to three of the closest memories come back in `related`, with a note that they are context only: never the answer, never evidence, and never to be applied to the asked case.
     - When the API returns only uncalibrated nearest-neighbour candidates with no lexical anchor, the adapter verifies them with calibrated retrieval before returning them.
     - Results carry the readiness fields and `answer_gate` described in [Answer readiness](#answer-readiness-and-strict-gating).
 - `hebbrix_get` - Fetch one memory by id, with metadata. `user_id` / `agent_id` / `run_id` / `collection_id` require the memory to belong to that exact scope.
@@ -305,7 +309,7 @@ These tools never grant permission.
 
 **Reasoning & account**
 
-- `hebbrix_ask` - **One-call GraphRAG.** Ask a natural-language question; it searches memory, synthesizes an answer with an LLM, and cites the memory ids it used. If synthesis abstains while authoritative search has grounded evidence, it returns that evidence as `synthesis_status: "retrieval_only"` instead of silently losing recall or pretending synthesis succeeded. Accepts `user_id` / `agent_id` / `run_id`.
+- `hebbrix_ask` - **One-call GraphRAG.** Ask a natural-language question; it searches memory, synthesizes an answer with an LLM, and cites the memory ids it used. If synthesis abstains while authoritative search has grounded evidence, it returns that evidence as `synthesis_status: "retrieval_only"` instead of silently losing recall or pretending synthesis succeeded. Accepts `user_id` / `agent_id` / `run_id`. `include_graph` is deprecated and has no effect (the reasoning API has no graph option): it is accepted for compatibility, never sent, and an answer to a call that passed it says so in `ignored_arguments`.
     - Each citation is `{id, content, score, passage, truncated, content_length}`. `content` is the API's verbatim supporting passage for that memory (`passage: "supporting_span"`) when the API reports one, otherwise the whole memory (`"full_content"`), cut only beyond 4,000 characters (`"leading_characters"`). Whenever `content` is not the whole memory, `truncated` is `true` and `fetch_full_content` names the `hebbrix_get` call (with the same scope) that returns all of it.
 - `hebbrix_confidence` - Read separate memory support and action-confidence signals,
   with ASK/REVIEW/ACT advice. Pass policy/action/context for exact configured
@@ -399,10 +403,13 @@ In detail:
   applies them exactly: writes are stored under them; search, ask, list and export
   return only that scope; ID-addressed tools (`hebbrix_get`, `hebbrix_update`,
   `hebbrix_forget`, `hebbrix_history`, `hebbrix_graph_status`) return not found
-  unless the memory belongs to it. A collection that holds end-user data refuses
-  an unscoped read (`HTTP 400 end_user_scope_required`, surfaced as an MCP error):
-  a collection alone is not a user boundary. A collection with the API's
-  `require_user_id` setting also refuses unscoped ID reads.
+  unless the memory belongs to it. A collection with the API's `require_user_id`
+  setting refuses a read or ID read that names no end user (`HTTP 400
+  end_user_scope_required`); every tool returns that refusal as a typed MCP error
+  (`error_code: end_user_scope_required`, `required_scope: ["user_id"]`, and what
+  to pass or pin), never as an empty result, and the profile prompt and resource
+  say the profile was not read. Turn the setting on for every collection that
+  holds end-user data: a collection alone is not a user boundary.
 - **Your application must bind `user_id` to its own authenticated user.** The
   adapter does not authenticate end users. Never take `user_id` from end-user
   input or let a model choose it. When a model drives the tool calls, pin the
@@ -628,12 +635,19 @@ whenever:
   `search-safety-v1`);
 - the envelope contradicts itself: evidence beside `no_match`, an answer beside
   `decision_abstained`, `answerable` beside an abstention flag, evidence IDs that
-  are not exactly the returned rows, duplicate or empty IDs, or a non-abstaining
-  response without rows;
+  are not exactly the returned rows (an abstaining search may also return
+  `low_confidence` rows it does not count as evidence), duplicate or empty IDs,
+  or a non-abstaining response without rows;
+- a closest-match miss is not exactly the API's shape: `no_match`,
+  `abstain_recommended` and `answer_status: no_relevant_memory`, no evidence IDs,
+  claims or answer, and at most three rows, each `low_confidence` with
+  `closest_match_not_an_answer`;
 - the API reports its evidence pipeline degraded or verification unavailable.
 
 Contradictions and contract violations are `malformed_evidence_receipt` (an MCP
-error); abstentions are not errors.
+error); abstentions are not errors. When the reasoning API abstains, a failed
+fallback search never turns that ordinary abstention into an error; its category
+is reported in `retrieval_failure_category`.
 
 Errors that can be retried say so. `retryable: true` marks a 408, 425, 429 or
 5xx answer and an API refusal for capacity (`503 overloaded`), with

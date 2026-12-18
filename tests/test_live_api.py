@@ -93,6 +93,7 @@ def live(tmp_path_factory):
         servers.append(server)
         return collection_id, server
 
+    connect.api = api  # type: ignore[attr-defined]
     yield connect
     for server in servers:
         server.close()
@@ -164,32 +165,67 @@ def test_live_remember_extract_search_ask_get(live):
     assert is_error is False and got["content"] == LONG_FACT
 
 
-def test_live_end_user_scope(live):
-    _, server = live("scoped")
+@pytest.fixture(scope="module")
+def scoped(live):
+    """One collection holding end-user data (require_user_id) and one fact of user A."""
+    collection_id, server = live("scoped")
+    response = live.api.patch(f"/collections/{collection_id}", json={"require_user_id": True})
+    assert response.status_code == 200, response.status_code
     fact = f"The {CODENAME} customer is billed in euros."
     is_error, write = server.call("hebbrix_remember", content=fact, user_id="live-user-a")
     assert is_error is False, write
     assert _searchable(server, write["id"], user_id="live-user-a")
+    return server, write["id"], f"Which currency is the {CODENAME} customer billed in?"
 
+
+def _refused(payload: dict) -> None:
     # A collection holding end-user data is not a user boundary: the API refuses
-    # an unscoped read, and the adapter surfaces that as an MCP error.
-    question = f"Which currency is the {CODENAME} customer billed in?"
-    for tool, argument in (("hebbrix_search", "query"), ("hebbrix_ask", "question")):
-        is_error, refused = server.call(tool, **{argument: question})
-        assert is_error is True, (tool, refused)
-        assert "user_id" in refused["error"], (tool, refused)
+    # an unscoped read, and the adapter surfaces that as a typed MCP error.
+    assert payload["error_code"] == "end_user_scope_required", payload
+    assert payload["required_scope"] == ["user_id"]
+    assert "user_id" in payload["error"], payload
 
+
+def test_live_unscoped_search_is_refused(scoped):
+    server, _, question = scoped
+    is_error, refused = server.call("hebbrix_search", query=question)
+    assert is_error is True, refused
+    _refused(refused)
+
+
+def test_live_unscoped_ask_is_refused(scoped):
+    server, _, question = scoped
+    is_error, refused = server.call("hebbrix_ask", question=question)
+    assert is_error is True, refused
+    _refused(refused)
+
+
+def test_live_unscoped_list_is_refused(scoped):
+    server, _, _ = scoped
+    is_error, refused = server.call("hebbrix_list")
+    assert is_error is True, refused
+    _refused(refused)
+
+
+def test_live_scoped_search_finds_only_that_users_memory(scoped):
+    server, memory_id, question = scoped
     is_error, found = server.call("hebbrix_search", query=question, user_id="live-user-a")
     assert is_error is False, found
-    assert write["id"] in [row["id"] for row in found["results"]], found
+    assert memory_id in [row["id"] for row in found["results"]], found
 
     is_error, other = server.call("hebbrix_search", query=question, user_id="live-user-b")
     assert is_error is False, other
-    assert write["id"] not in [row["id"] for row in other["results"]]
+    assert memory_id not in [row["id"] for row in other["results"]]
 
+
+def test_live_scoped_ask_answers(scoped):
+    server, _, question = scoped
     is_error, answered = server.call("hebbrix_ask", question=question, user_id="live-user-a")
     assert is_error is False, answered
 
-    assert server.call("hebbrix_get", memory_id=write["id"], user_id="live-user-a")[0] is False
-    is_error, foreign = server.call("hebbrix_get", memory_id=write["id"], user_id="live-user-b")
+
+def test_live_get_is_bound_to_the_users_scope(scoped):
+    server, memory_id, _ = scoped
+    assert server.call("hebbrix_get", memory_id=memory_id, user_id="live-user-a")[0] is False
+    is_error, foreign = server.call("hebbrix_get", memory_id=memory_id, user_id="live-user-b")
     assert is_error is True, foreign
