@@ -2,7 +2,7 @@
 
 ## 0.5.21 — 2026-12-18
 
-Released with Hebbrix API 1.4.74. Checked on production through hosted HTTP and
+Released with Hebbrix API 1.4.74. Checked against production (API 1.4.74) over
 stdio, and in tests on fixtures built from production receipts. Same 38 tools.
 
 - **A reasoning abstention outranks the fallback search (HB-15).** When
