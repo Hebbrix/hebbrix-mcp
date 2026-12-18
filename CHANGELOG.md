@@ -46,6 +46,12 @@
   is still returned; its rows show `current_now: false` when the value has
   ended since. Tests: `tests/test_time_fields.py` (the same memory asked about
   in the past and in the present).
+- **The statement date stays apart from the storage date (HB-14, HB-17).**
+  Search rows and ask citations also keep the API's `created_at` (when the
+  memory was stored) beside `stated_at` (when the statement was made);
+  `hebbrix_get`, `hebbrix_update` and `hebbrix_export` add `stated_at` when the
+  API sends it, never filled in from `created_at`, and the Markdown export
+  labels the two dates apart. Tests: `tests/test_statement_dates.py`.
 
 ## 0.5.20 — 2026-12-18
 

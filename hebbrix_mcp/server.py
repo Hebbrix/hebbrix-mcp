@@ -1545,12 +1545,18 @@ async def _wait_for_memory_job(
 
 
 def _mem_row(m: dict) -> dict[str, Any]:
-    return {
+    row = {
         "id": m.get("id") or m.get("memory_id"),
         "content": m.get("content"),
         "importance": m.get("importance"),
+        # When the memory was stored; never the statement's date.
         "created_at": m.get("created_at"),
     }
+    # When the statement was made, as the API states it (API 1.4.73); absent
+    # when the API did not send it, never filled in from created_at.
+    if isinstance(m.get("stated_at"), str) and m["stated_at"]:
+        row["stated_at"] = m["stated_at"]
+    return row
 
 
 def _index_receipt(data: dict[str, Any]) -> dict[str, Any]:
@@ -2804,11 +2810,13 @@ def _decision_fields(row: dict[str, Any]) -> dict[str, Any]:
 
 
 # When a row's statement was made and when it held, as the API states it (API
-# 1.4.73): stated_at is when the statement was made; valid_from / valid_until
-# bound when the value held; current_now says whether it still holds now; as_of
-# is the time the row was read at, for a question about an earlier state.
-# Copied, never computed or substituted for one another.
-_TIME_KEYS = ("stated_at", "valid_from", "valid_until")
+# 1.4.73): stated_at is when the statement was made; created_at when the memory
+# was stored (an import or a retried write stores an older statement later, so
+# it is never the statement date); valid_from / valid_until bound when the
+# value held; current_now says whether it still holds now; as_of is the time the
+# row was read at, for a question about an earlier state. Copied, never
+# computed or substituted for one another.
+_TIME_KEYS = ("stated_at", "created_at", "valid_from", "valid_until")
 _TIME_CHARS = 64
 
 
@@ -4680,8 +4688,11 @@ def _export_markdown(payload: dict) -> str:
         lines += ["## Profile", _profile_text(prof), ""]
     lines.append("## Memories")
     for m in payload.get("memories") or []:
-        created = f" _(created {m['created_at']})_" if m.get("created_at") else ""
-        lines.append(f"- **{m.get('id')}**: {m.get('content')}{created}")
+        # The statement date and the storage date are labelled apart.
+        dates = "; ".join(f"{label} {m[key]}" for key, label in
+                          (("stated_at", "stated"), ("created_at", "created")) if m.get(key))
+        dated = f" _({dates})_" if dates else ""
+        lines.append(f"- **{m.get('id')}**: {m.get('content')}{dated}")
     ents = payload.get("entities") or []
     if ents:
         lines += ["", "## Knowledge-graph entities"]

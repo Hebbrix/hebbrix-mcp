@@ -1,0 +1,153 @@
+{
+ "_meta": {
+  "api_version": "1.4.73",
+  "constructed": "not a capture: envelope copied from api-1.4.72/reason_answerable.json; question, answer, memory and times replaced with invented values (an imported statement: stated_at, when it was said, is weeks before created_at, when it was stored)",
+  "what": "The reasoning API answers from a memory whose statement predates its storage."
+ },
+ "request": {
+  "json": {
+   "collection_id": "c-fixture",
+   "query": "When does the Orrin Vale clinic open on Saturdays?",
+   "user_id": "fixture-user"
+  },
+  "method": "POST",
+  "path": "/v1/search/reason"
+ },
+ "response": {
+  "abstain_reason": null,
+  "abstain_recommended": false,
+  "answer": "It opens at 9:30 on Saturdays.",
+  "answer_finality": "final",
+  "answer_status": "answerable",
+  "answerable": true,
+  "cited_context": null,
+  "decision": "value",
+  "decision_abstained": false,
+  "degraded": false,
+  "evidence_claims": [
+   {
+    "claim_text": "The Orrin Vale clinic opens at 9:30 on Saturdays.",
+    "contract_version": "claim-grounding-v65",
+    "memory_id": "cst-21",
+    "requested_attribute": null,
+    "requested_predicate": null,
+    "source_memory_id": "cst-21",
+    "status": "supported"
+   }
+  ],
+  "evidence_ids": [
+   "cst-21"
+  ],
+  "grounding": {
+   "answerability": "answerable",
+   "applied": true,
+   "contract_version": "claim-grounding-v65",
+   "coverage_status": "complete",
+   "grounded": true,
+   "mode": "strict",
+   "reason": "answer_verified",
+   "status": "supported",
+   "supported_memory_ids": [
+    "cst-21"
+   ]
+  },
+  "indexing": {
+   "answer_risk": "none",
+   "capped": false,
+   "failed_memories": 0,
+   "keyword_only_memories": 0,
+   "pending_memories": 0,
+   "pending_writes": 0,
+   "status": "ready"
+  },
+  "metadata": {
+   "abstained": false,
+   "abstention_reason": null,
+   "completion_status": "complete",
+   "context_memory_count": 0,
+   "coverage_status": "complete",
+   "decision": null,
+   "grounding": {
+    "answerability": "answerable",
+    "applied": true,
+    "contract_version": "claim-grounding-v65",
+    "coverage_status": "complete",
+    "grounded": true,
+    "mode": "strict",
+    "reason": "answer_verified",
+    "status": "supported",
+    "supported_memory_ids": [
+     "cst-21"
+    ]
+   },
+   "has_supported_context": false,
+   "memory_count": 1,
+   "rule_application": {
+    "decision": "value"
+   },
+   "source_count": 1
+  },
+  "no_match": false,
+  "processing_time_ms": 4689,
+  "query": "When does the Orrin Vale clinic open on Saturdays?",
+  "query_confidence": 1.0,
+  "reasoning_context": null,
+  "reasoning_status": "completed",
+  "request_id": "req-fixture",
+  "safety_contract_version": "search-safety-v1",
+  "sources": [
+   {
+    "access_count": 0,
+    "agent_id": null,
+    "collection_id": "c-fixture",
+    "conflict_status": "none",
+    "content": "The Orrin Vale clinic opens at 9:30 on Saturdays.",
+    "created_at": "2027-05-19T08:12:41+00:00",
+    "id": "cst-21",
+    "importance": 0.5,
+    "is_current": true,
+    "keyword_searchable": true,
+    "last_accessed_at": "2027-05-19T08:12:41+00:00",
+    "memory_id": "cst-21",
+    "memory_type": "rule",
+    "metadata": {
+     "grounding": {
+      "contract_version": "claim-grounding-v65",
+      "grounded": true,
+      "reason": "answer_verified",
+      "revision_status": "current",
+      "status": "supported",
+      "support_basis": "answer_verified"
+     },
+     "lineage": {
+      "current_memory_id": "cst-21",
+      "is_current": true,
+      "superseded_by": null,
+      "valid_from": "2027-04-02T14:05:00+00:00"
+     },
+     "memory_type": "rule"
+    },
+    "processing_status": "completed",
+    "relation": "other",
+    "revision_status": "current",
+    "run_id": null,
+    "searchable": true,
+    "source_reference": "",
+    "source_type": "import",
+    "state": "current",
+    "stated_at": "2027-04-02T14:05:00+00:00",
+    "subject": "user",
+    "superseded_by": null,
+    "superseded_by_id": null,
+    "updated_at": "2027-05-19T08:12:41+00:00",
+    "user_id": "fixture-user",
+    "valid_until": null,
+    "verification_claim": false
+   }
+  ],
+  "timings": {
+   "total_ms": 4688.6
+  }
+ },
+ "status": 200
+}
