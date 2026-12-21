@@ -585,6 +585,7 @@ def test_id_addressed_tools_forward_scope_as_query_constraints(backend, mcp_serv
 def test_scoped_get_miss_is_an_error_and_not_served_from_cache(backend, mcp_server):
     backend.reset({
         ("POST", "/v1/memories/raw"): (201, {"id": "m-scoped", "searchable": False,
+                                             "content": "Alice prefers tea.",
                                              "processing_status": "pending"}),
         ("GET", "/v1/memories/m-scoped"): (404, {"detail": "Memory not found"}),
     })
