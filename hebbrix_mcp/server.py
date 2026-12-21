@@ -4604,15 +4604,15 @@ async def hebbrix_choose_action(
     behavior_probabilities: Optional[dict[str, float]] = None,
     prior_action: Optional[str] = None,
     prior_strength: float = 0.0,
+    respect_rules: bool = False,
 ) -> dict[str, Any]:
-    """Record an action choice for a repeatable decision (reply strategy, workflow,
-    tool, plan) before its result is known; report the result later with
-    hebbrix_report_outcome(decision_id). Missing outcomes never count as failures.
-    policy_key: decision type, e.g. support.reply. actions: stable keys; the first
-    is the safe baseline. context: only factors that change what works. Offer only
-    actions you are already authorized to take; this never grants permission. To log
-    an external choice: chosen_action + action_probability. Explore only if
-    randomized choice is acceptable.
+    """Choose or log the action for a repeatable decision (reply, tool, plan), then
+    report its result: hebbrix_report_outcome(decision_id). policy_key: decision
+    type, e.g. support.reply. actions: stable keys, the safe baseline first.
+    context: only what changes what works. respect_rules: never choose what a
+    stored rule forbids or may. Offer only actions you are already
+    authorized to take; this never grants permission. To log your own choice:
+    chosen_action + action_probability. Explore only if random choice is fine.
     """
     policy_key = str(policy_key or "").strip()
     if not _LEARNING_KEY.fullmatch(policy_key):
@@ -4685,6 +4685,9 @@ async def hebbrix_choose_action(
             "evidence_manifest": evidence_manifest,
             "behavior_probabilities": behavior_probabilities,
             **({"prior_action": prior_action, "prior_strength": prior_strength} if prior_action is not None else {}),
+            # A rule limited to a case the context does not say blocks its action
+            # too: unsure is not allowed (sent, so that every API version does so).
+            **({"respect_rules_and_corrections": True, "mask_undetermined": True} if respect_rules else {}),
         },
     )
     if not isinstance(data, dict) or "error" in data:
@@ -4711,6 +4714,12 @@ async def hebbrix_choose_action(
             # one-line summary to put in the agent's prompt (API 1.4.69).
             **{key: data[key] for key in ("situation_evidence", "context_read_as", "warnings")
                if data.get(key)},
+            # Which rule or correction forbids which action here (masked), or may in
+            # a case the context does not say (undetermined).
+            **({"rules_check": {key: data["rules_check"][key]
+                                for key in ("status", "masked", "undetermined", "reason")
+                                if data["rules_check"].get(key)}}
+               if respect_rules and isinstance(data.get("rules_check"), dict) else {}),
             "authorization_granted": False,
             "replayed": data.get("replayed", False),
             "next": "independently authorize any external action, then report its actual outcome",

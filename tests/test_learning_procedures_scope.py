@@ -105,6 +105,20 @@ def test_choose_action_returns_situation_evidence_and_a_compact_contract(api):
     assert len(json.dumps(out)) < 1500
 
 
+def test_respect_rules_asks_for_the_check_and_for_blocking_when_unsure(api):
+    """No MCP tool could ask for the API's rule check (customer report 2026-12-21, 7): an agent choosing through
+    this server was never held to its stored rules."""
+    checked = {"status": "complete", "masked": [{"action_key": "short_reply", "sentence": "Never send one-line replies."}],
+               "undetermined": [], "read": {"rules": 1}, "cached": False, "reason": None}
+    seen = api({("POST", "/learning/decisions"): lambda r: (201, {**DECISION, "rules_check": checked})})
+    out = asyncio.run(S.hebbrix_choose_action("support.reply", ["short_reply", "long_reply"], respect_rules=True))
+    assert body(seen[0])["respect_rules_and_corrections"] is True and body(seen[0])["mask_undetermined"] is True
+    assert out["rules_check"] == {"status": "complete", "masked": checked["masked"]}
+    # not asked for: nothing is sent, so an API without the fields still answers
+    asyncio.run(S.hebbrix_choose_action("support.reply", ["short_reply", "long_reply"]))
+    assert not {"respect_rules_and_corrections", "mask_undetermined"} & set(body(seen[1]))
+
+
 def test_pinned_agent_reaches_every_learning_request(api, monkeypatch):
     monkeypatch.setattr(S, "_ENV_SCOPE", {"user_id": "u-1", "agent_id": "agent-a"})
     seen = api({("POST", "/learning/decisions"): lambda r: (201, DECISION),
