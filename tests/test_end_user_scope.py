@@ -94,7 +94,8 @@ def test_every_tool_reports_the_refusal_as_a_typed_error(backend, mcp_server, to
 def test_search_and_ask_are_independent_and_ask_sends_one_request(backend, mcp_server):
     backend.reset({SEARCH: REFUSED, REASON: REFUSED})
     is_error, out = mcp_server.call("hebbrix_ask", question="Which customs form?")
-    assert is_error is True and out["failure_category"] == "service_failure"
+    assert is_error is True and out["failure_category"] == "request_refused"
+    assert out["answer_gate"]["reason"] == "end_user_scope_required"  # not an outage
     _typed_refusal(out, "HEBBRIX_USER_ID")
     # The same scope would be refused again: no fallback search.
     assert [r["path"] for r in backend.requests] == ["/v1/search/reason"]
@@ -142,8 +143,14 @@ def test_the_session_start_profile_says_what_to_set(monkeypatch, capsys):
     monkeypatch.setattr(httpx, "get", lambda *a, **k: httpx.Response(400, json=REFUSED[1]))
     S._cmd_profile([])
     assert "HEBBRIX_USER_ID" in capsys.readouterr().out
-    # Negative control: any other failure still prints the empty placeholder.
+    # Any other failure says what failed, never "(none yet)": that means the
+    # account has no profile, and an agent would take it for no memory at all.
     monkeypatch.setattr(httpx, "get", lambda *a, **k: httpx.Response(503, json={"error": "x"}))
+    S._cmd_profile([])
+    assert capsys.readouterr().out.strip() == \
+        "(profile not loaded: the Hebbrix API answered HTTP 503)"
+    # Negative control: an account without a profile is still "(none yet)".
+    monkeypatch.setattr(httpx, "get", lambda *a, **k: httpx.Response(200, json={}))
     S._cmd_profile([])
     assert capsys.readouterr().out.strip() == "(none yet)"
 

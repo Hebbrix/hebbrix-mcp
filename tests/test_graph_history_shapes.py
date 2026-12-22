@@ -81,7 +81,7 @@ def test_timeline_events_are_shaped_on_both_engines(api):
         {**ENGINE_ROW, "valid_from": "2026-12-01T10:00:00+00:00", "valid_to": "2026-12-12T10:00:00+00:00"}]}
     api({("GET", "/knowledge-graph/timeline/robin"): lambda r: (200, engine)})
     out = asyncio.run(S.hebbrix_entity_timeline("Robin", user_id="u-1"))
-    assert out["entity"] == "robin"
+    assert out["entity"] == "Robin"  # as asked, not the lowercase lookup key
     assert out["events"][0]["content"] == "Robin lives in Leeds."
     assert out["events"][0]["valid_to"] == "2026-12-12T10:00:00+00:00"
     assert "collection_id" not in out["events"][0] and "metadata" not in out["events"][0]

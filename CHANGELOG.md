@@ -1,5 +1,39 @@
 # Changelog
 
+## 0.5.23 — 2026-12-21
+
+Released with Hebbrix API 1.4.76. Same 38 tools; every safeguard of the answer
+gate is kept.
+
+- **A memory is shown as the API stored it.** What this server shows of a memory
+  you have just saved or corrected is the API's own stored version, never the text
+  that was sent. An older row can no longer hide a newer correction, and what a
+  save replaced is no longer offered as a recent save. The reply to a save lists
+  what the API removed before storing (`redactions`: kinds and counts) with a
+  `redaction_note`.
+- **A queued save is not an error.** `hebbrix_remember` (extract=true) that is
+  still being processed when the wait ends returns `status: queued` and its
+  `job_id`. The wait uses one held-open request instead of one a second.
+- **One error shape**, also in structured content: `error` is a sentence,
+  `error_code` the machine code, `problems` names each argument that did not fit.
+  `failure_category: request_refused` marks a request the API refused, apart from a
+  failure of the service. An empty query is refused at once.
+- **`hebbrix_ask` never presents memories as an answer.** When no answer was
+  written, `answer` is `null`, the memories are in `evidence`, and `degraded` says
+  so. When reasoning found no answer and search verified one, reasoning is asked
+  once more on the settled memory; only its own answer can overturn it.
+- **Fewer tokens.** `HEBBRIX_TOOLS=core` (hosted: `/mcp?tools=core`) lists only the
+  everyday tools. `HEBBRIX_RESPONSE=compact` (hosted: `/mcp?response=compact`)
+  leaves out empty fields.
+- **`limit_notice`** says when a limit was lowered to a tool's maximum.
+- **Rules when choosing an action.** `hebbrix_choose_action(respect_rules=true)`
+  masks the actions your stored rules and corrections forbid, and those they may
+  forbid in a case the context leaves open. `rules_check` says which rule decided.
+- `hebbrix_confidence` gives one `recommendation` with its meaning beside the
+  scores. Entity names keep the capitals their memories use.
+- The plugin manifest and marketplace entry carry this version, and the plugin
+  starts that exact version.
+
 ## 0.5.22 — 2026-12-18
 
 Released with Hebbrix API 1.4.75. Same 38 tools; the answer gate is unchanged

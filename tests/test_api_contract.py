@@ -115,7 +115,7 @@ CALLS: list[tuple[str, dict[str, Any]]] = [
     ("hebbrix_log_decision", {"description": "Refunded", "outcome": "success", "decision_type": "refund"}),
     ("hebbrix_choose_action", {"policy_key": "support.reply", "actions": ["short", "long"],
                                "context": {"channel": "email"}, "idempotency_key": "k1",
-                               "prior_action": "long", "prior_strength": 1.0}),
+                               "prior_action": "long", "prior_strength": 1.0, "respect_rules": True}),
     ("hebbrix_choose_action", {"policy_key": "support.reply", "actions": ["short", "long"],
                                "chosen_action": "long", "action_probability": 0.5}),
     ("hebbrix_report_outcome", {"decision_id": "dec-1", "success": True, "reward": 0.5,

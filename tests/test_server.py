@@ -435,7 +435,8 @@ def test_graph_query_reshapes_nested_payload(monkeypatch):
         "entity": "atlas", "total_count": 1})
     _fake(monkeypatch, fake)
     out = asyncio.run(S.hebbrix_graph_query("Atlas", collection_id="c1"))
-    assert out["entity"] == "atlas" and out["count"] == 1
+    # The name as it was asked: the graph's lookup key is lowercase, a name is not.
+    assert out["entity"] == "Atlas" and out["count"] == 1
     r = out["relationships"][0]
     assert r == {"from": "sarah", "to": "atlas", "type": "works_at",
                  "valid_from": "2026-01-01", "confidence": 0.876}
@@ -900,7 +901,10 @@ def test_ask_uses_authoritative_retrieval_when_reason_unavailable(monkeypatch):
         collection_id="c1",
         include_graph=False,
     ))
-    assert "eu-west-1" in out["answer"]
+    # No answer was written, so answer is null; the evidence has its own field.
+    assert out["answer"] is None
+    assert out["evidence"] == ["[1] The production deployment region is eu-west-1."]
+    assert out["degraded"] is True and out["degraded_reason"] == "answer_not_written"
     assert out["citations"] == [{
         "id": "m9",
         "content": "The production deployment region is eu-west-1.",
@@ -914,7 +918,7 @@ def test_ask_uses_authoritative_retrieval_when_reason_unavailable(monkeypatch):
     assert out["synthesis_status"] == "retrieval_only"
     assert out["retrieval_fallback"] is True
     assert out["reasoning_disabled"] == "unavailable"
-    assert "no model synthesis" in out["note"].lower()
+    assert "answer is null" in out["note"]
 
 
 def test_ask_signals_quota_exhaustion_explicitly(monkeypatch):
@@ -935,7 +939,7 @@ def test_ask_signals_quota_exhaustion_explicitly(monkeypatch):
     client = QuotaClient(FakeResponse(200, {}))
     monkeypatch.setattr(S, "_client", lambda: client)
     out = asyncio.run(S.hebbrix_ask("q", collection_id="c1", include_graph=False))
-    assert "hit" in out["answer"]
+    assert out["answer"] is None and out["evidence"] == ["[1] hit"]
     assert out["synthesis_status"] == "retrieval_only"
     assert out["reasoning_disabled"] == "quota_exhausted"
     assert "do not retry" in out["note"].lower()
@@ -1799,13 +1803,16 @@ def test_protocol_promotes_upstream_not_found_to_tool_error(monkeypatch):
 
 # --- #1 update: search returns corrected content, not stale remote ----------
 def test_update_suppresses_stale_remote_until_correction_is_grounded(monkeypatch):
-    # hebbrix_update m1 -> Borealis (PATCH response carries collection_id)
-    _fake(monkeypatch, FakeResponse(200, {"id": "m1", "collection_id": "c1"}))
+    # hebbrix_update m1 -> Borealis (the PATCH response is the stored memory)
+    _fake(monkeypatch, FakeResponse(200, {"id": "m1", "collection_id": "c1",
+                                          "content": "the codename is Borealis",
+                                          "updated_at": "2026-12-01T10:05:00+00:00"}))
     up = asyncio.run(S.hebbrix_update("m1", content="the codename is Borealis"))
     assert up["updated"] is True
     # remote search still returns the stale Aurora row for the SAME id
     _fake(monkeypatch, FakeResponse(200, {"results": [
-        {"memory_id": "m1", "content": "the codename is Aurora", "score": 0.9}]}))
+        {"memory_id": "m1", "content": "the codename is Aurora", "score": 0.9,
+         "updated_at": "2026-12-01T10:00:00+00:00"}]}))
     out = asyncio.run(S.hebbrix_search("codename", collection_id="c1"))
     assert out["results"] == []
     assert out["pending_writes"][0] == {
@@ -1823,7 +1830,8 @@ def test_update_sends_wait_for_index(monkeypatch):
 
 # --- #2 update: remote omits the id -> overlay supplies corrected content ----
 def test_update_then_search_reports_pending_when_remote_omits(monkeypatch):
-    _fake(monkeypatch, FakeResponse(200, {"id": "m1", "collection_id": "c1"}))
+    _fake(monkeypatch, FakeResponse(200, {"id": "m1", "collection_id": "c1",
+                                          "content": "borealis is the codename"}))
     asyncio.run(S.hebbrix_update("m1", content="borealis is the codename"))
     _fake(monkeypatch, FakeResponse(200, {"results": []}))  # remote not indexed yet
     out = asyncio.run(S.hebbrix_search("borealis", collection_id="c1"))
@@ -1912,9 +1920,11 @@ def test_deleted_memory_absent_from_list(monkeypatch):
 
 
 def test_list_replaces_stale_row_with_cached_update(monkeypatch):
-    _fake(monkeypatch, FakeResponse(200, {"id": "m1", "collection_id": "c1"}))
+    _fake(monkeypatch, FakeResponse(200, {"id": "m1", "collection_id": "c1", "content": "corrected value",
+                                          "updated_at": "2026-12-01T10:05:00+00:00"}))
     asyncio.run(S.hebbrix_update("m1", content="corrected value"))
-    _fake(monkeypatch, FakeResponse(200, {"items": [{"id": "m1", "content": "stale value"}]}))
+    _fake(monkeypatch, FakeResponse(200, {"items": [{"id": "m1", "content": "stale value",
+                                                    "updated_at": "2026-12-01T10:00:00+00:00"}]}))
     out = asyncio.run(S.hebbrix_list(collection_id="c1"))
     m1 = next(m for m in out["memories"] if m["id"] == "m1")
     assert m1["content"] == "corrected value"
@@ -1933,7 +1943,7 @@ def test_update_after_delete_revives_id(monkeypatch):
     _fake(monkeypatch, FakeResponse(204))
     asyncio.run(S.hebbrix_forget("m1"))
     assert S._is_tombstoned("m1")
-    _fake(monkeypatch, FakeResponse(200, {"id": "m1", "collection_id": "c1"}))
+    _fake(monkeypatch, FakeResponse(200, {"id": "m1", "collection_id": "c1", "content": "reborn"}))
     asyncio.run(S.hebbrix_update("m1", content="reborn"))
     assert not S._is_tombstoned("m1")
     assert S._cached_write("m1")["content"] == "reborn"
@@ -2015,9 +2025,10 @@ def test_freshly_created_memory_is_not_flagged_corrected(monkeypatch):
 
 
 def test_actually_corrected_memory_is_pending_not_relabelled_as_evidence(monkeypatch):
-    S._cache_put("m1", "Widget pricing is public.", "c1")   # in-session correction
+    S._cache_put("m1", "Widget pricing is public.", "c1", updated_at="2026-12-01T10:05:00+00:00")  # in-session correction
     _fake(monkeypatch, FakeResponse(200, {"results": [
-        {"memory_id": "m1", "content": "Widget pricing is confidential.", "score": 0.99}]}))
+        {"memory_id": "m1", "content": "Widget pricing is confidential.", "score": 0.99,
+         "updated_at": "2026-12-01T10:00:00+00:00"}]}))
     out = asyncio.run(S.hebbrix_search("widget pricing", collection_id="c1"))
     assert out["results"] == []
     assert out["pending_writes"][0]["content"] == "Widget pricing is public."

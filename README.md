@@ -40,6 +40,7 @@ Works with Claude Desktop, Claude Code, Cursor, Cline, Continue, and any other M
 
 | MCP package | Hosted/API contract | Tool surface | Migration |
 |---|---|---:|---|
+| 0.5.23 | Hebbrix API 1.4.76 / search-safety-v1 | 38 (7 with `HEBBRIX_TOOLS=core`) | Replies show a memory as the API stored it; one error shape (`error` is a sentence, `error_code` the machine code) in structured content too; `answer: null` with `evidence` when no answer was written; a queued save is `status: queued` with its `job_id`, not an error; `limit_notice` when a limit was lowered; optional core tool set, compact replies and `respect_rules` |
 | 0.5.22 | Hebbrix API 1.4.75 / search-safety-v1 | 38 | Search rows keep `freshness`; `hebbrix_ask` and `hebbrix_search` keep the API's `answer_freshness`, `reasoning_hint` and `action_authorization` (whether an answer authorizes an act, said apart from whether it is verified); values outside the documented sets are dropped |
 | 0.5.21 | Hebbrix API 1.4.74 / search-safety-v1 | 38 | `hebbrix_ask` keeps a reasoning abstention: `safe_to_answer: false` and the API's `abstain_reason` even when the fallback search found related rows; `hebbrix_choose_action` returns `selection_explanation`; rows keep `current_now`, `as_of`, `stated_at`, `valid_from` and `valid_until`, and `answer_gate.time_basis` says which time the gate decided |
 | 0.5.20 | Hebbrix API 1.4.73 / search-safety-v1 | 38 | `hebbrix_remember` (extract=true) lists the memories a move kept but marked as possibly out of date, as NOOPs with `may_be_outdated`; every mark keeps `moved_to` |
@@ -226,6 +227,8 @@ All optional. With nothing set, the server starts in agent mode.
 | `HEBBRIX_MCP_ACCOUNTLESS` | off | Hosted mode: mint a bounded guest identity on unauthenticated `initialize` |
 | `HEBBRIX_USER_ID` / `HEBBRIX_AGENT_ID` / `HEBBRIX_RUN_ID` | *(none)* | Pin the end-user / agent / run scope of a local server; tool arguments cannot change it |
 | `HEBBRIX_EXTRACTION_POLL_SECONDS` | `20` (max 25) | How long `hebbrix_remember(extract=True)` waits for its extraction job and search readiness |
+| `HEBBRIX_TOOLS` | `all` | `core` lists only the tools of everyday memory use: save, search, ask, correct, delete, and the two their replies name as a next step (read a whole memory, check a queued save). Hosted: `/mcp?tools=core` |
+| `HEBBRIX_RESPONSE` | `full` | `compact` leaves out empty fields and how the service reached a reply. The answer, the evidence, every warning and `answer_gate` stay. Hosted: `/mcp?response=compact` |
 | `HEBBRIX_UPSTREAM_TIMEOUT_SECONDS` | `50` (5-300) | Read timeout of one API call. Keep it above the API's longest bounded wait (30 s for a write with `wait_for_index`) and below your host's tool-call timeout |
 | `HEBBRIX_MCP_SESSION_SECRET` | *(required for accountless)* | HMAC secret for stateless Secure guest cookies |
 | `HEBBRIX_MCP_INTERNAL_SECRET` | *(required for accountless)* | HMAC trust bridge for original-client signup throttling |
@@ -718,6 +721,16 @@ Contradictions and contract violations are `malformed_evidence_receipt` (an MCP
 error); abstentions are not errors. When the reasoning API abstains, a failed
 fallback search never turns that ordinary abstention into an error; its category
 is reported in `retrieval_failure_category`.
+
+Every error has one shape, in the text and in the structured content: `ok: false`,
+`error` (a sentence for a person), `error_code` (for a program),
+`failure_category`, and `problems` (`argument`, `problem`) when an argument did not
+fit. An empty query is refused before any call (`error_code: empty_query`,
+`failure_category: request_refused`). A limit above a tool's maximum is lowered,
+and the reply says so in `limit_notice` (`requested`, `applied`, `maximum`).
+
+A save that is still being processed when the wait ends is no error: the reply has
+`status: queued` and the `job_id`. Do not send it again; ask for that job.
 
 Errors that can be retried say so. `retryable: true` marks a 408, 425, 429 or
 5xx answer and an API refusal for capacity (`503 overloaded`), with

@@ -143,7 +143,7 @@ def test_a_reasoning_timeout_keeps_the_answerable_fallback(backend, mcp_server):
     assert out["abstain_recommended"] is False
     assert out["failure_category"] is None
     assert [c["id"] for c in out["citations"]] == ["cst-04"]
-    assert "GBP 720" in out["answer"]
+    assert out["answer"] is None and any("GBP 720" in line for line in out["evidence"])
     assert out["reasoning_failure_category"] == "service_failure"
     assert out["reasoning_disabled"] == "unavailable"
     assert "decision_abstained" not in out and "abstain_reason" not in out
@@ -185,3 +185,35 @@ def test_a_malformed_receipt_that_abstained_fails_closed(backend, mcp_server):
     assert out["failure_category"] == "malformed_evidence_receipt"
     assert out["answer"] is None and out["citations"] == []
     assert out["answer_gate"]["safe_to_answer"] is False
+
+
+# --------------------------------------------------------- a second reading
+def _in_turn(*responses):
+    left = list(responses)
+    return lambda _request: left.pop(0) if len(left) > 1 else left[0]
+
+
+def test_search_verifying_an_answer_has_the_question_read_again(backend, mcp_server):
+    # The memory changed while the first reading ran: search verifies an answer the
+    # reasoning layer did not find, so it is asked once more, and its answer is used.
+    is_error, out = ask(backend, mcp_server, _in_turn(served("reason_mandatory_evidence_missing"),
+                                                     (200, reason_envelope())),
+                        (200, search_envelope()))
+    assert is_error is False and out["answer"] and out["second_reading"] is True
+    assert out["answer_gate"]["safe_to_answer"] is True
+    assert out["synthesis_status"] != "retrieval_only"
+    assert len(backend.sent("POST", "/v1/search/reason")) == 2
+    assert len(backend.sent("POST", "/v1/search")) == 1
+
+
+def test_a_second_abstention_stands(backend, mcp_server):
+    is_error, out = ask(backend, mcp_server, served("reason_mandatory_evidence_missing"),
+                        (200, search_envelope()))
+    assert out["answer"] is None and out["answer_gate"]["safe_to_answer"] is False
+    assert "second_reading" not in out
+    assert len(backend.sent("POST", "/v1/search/reason")) == 2
+
+
+def test_an_abstention_search_agrees_with_is_not_read_again(backend, mcp_server):
+    ask(backend, mcp_server, served("reason_mandatory_evidence_missing"), served("search_no_match", "api-1.4.72"))
+    assert len(backend.sent("POST", "/v1/search/reason")) == 1
