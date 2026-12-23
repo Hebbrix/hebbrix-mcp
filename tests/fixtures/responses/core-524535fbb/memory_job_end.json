@@ -1,0 +1,196 @@
+{
+ "captured": "2026-12-23 from a local Hebbrix Core build 524535fbb (the engine behind API 1.4.76), synthetic data in a deleted collection",
+ "request": "POST /v1/memories {messages: [user: 'I left Ironworks and joined Tidewater gym.'], infer: true} after 'My gym is Ironworks.'; then GET /v1/memory-jobs/{job_id}",
+ "response": {
+  "job_id": "1f611039-b23e-4926-939c-a3daa6c050cb",
+  "status": "completed",
+  "outbox_event_id": null,
+  "readiness_url": null,
+  "created_at": "2026-12-23T07:31:22.167472+00:00",
+  "updated_at": "2026-12-23T07:31:28.764354+00:00",
+  "completed_at": "2026-12-23T07:31:28.764354+00:00",
+  "age_seconds": 7,
+  "attempts": 1,
+  "next_retry_at": null,
+  "phase": "completed",
+  "result": {
+   "stages": {
+    "ms": {
+     "load": 2,
+     "plan": 0,
+     "wait": 0,
+     "check": 4337,
+     "extract": 2236,
+     "questions": 6,
+     "queue_wait": 5,
+     "absorb_move": 1
+    },
+    "rebased": 0,
+    "took_ms": 6596,
+    "attempts": 1,
+    "job_attempt": 1
+   },
+   "status": "completed",
+   "results": [
+    {
+     "id": "a5864394-07da-437d-be84-6fce42412534",
+     "event": "ADD",
+     "memory": "The user's gym is Tidewater gym.",
+     "content": "The user's gym is Tidewater gym.",
+     "memory_id": "a5864394-07da-437d-be84-6fce42412534",
+     "memory_type": "fact",
+     "memory_types": [
+      "fact"
+     ],
+     "previous_memory": null,
+     "previous_memory_id": null
+    },
+    {
+     "id": "9a4588ca-e8d9-498b-aed1-a08091404fb2",
+     "event": "END",
+     "entity": {
+      "names": [],
+      "subject": "user"
+     },
+     "memory": "The user's gym was Ironworks until the user left it and joined Tidewater gym.",
+     "changed": {
+      "to": [
+       "Tidewater"
+      ],
+      "from": [
+       "Ironworks"
+      ]
+     },
+     "content": "The user's gym was Ironworks until the user left it and joined Tidewater gym.",
+     "attribute": null,
+     "memory_id": "9a4588ca-e8d9-498b-aed1-a08091404fb2",
+     "memory_type": "fact",
+     "memory_types": [
+      "fact"
+     ],
+     "successor_id": "a5864394-07da-437d-be84-6fce42412534",
+     "source_passage": "I left Ironworks and joined Tidewater gym.",
+     "previous_memory": "The user's gym is Ironworks.",
+     "previous_memory_id": "9a4588ca-e8d9-498b-aed1-a08091404fb2"
+    }
+   ],
+   "took_ms": 6596,
+   "memories": [
+    {
+     "id": "a5864394-07da-437d-be84-6fce42412534",
+     "event": "ADD",
+     "memory": "The user's gym is Tidewater gym.",
+     "content": "The user's gym is Tidewater gym.",
+     "memory_id": "a5864394-07da-437d-be84-6fce42412534",
+     "memory_type": "fact",
+     "memory_types": [
+      "fact"
+     ],
+     "previous_memory": null,
+     "previous_memory_id": null
+    },
+    {
+     "id": "9a4588ca-e8d9-498b-aed1-a08091404fb2",
+     "event": "END",
+     "entity": {
+      "names": [],
+      "subject": "user"
+     },
+     "memory": "The user's gym was Ironworks until the user left it and joined Tidewater gym.",
+     "changed": {
+      "to": [
+       "Tidewater"
+      ],
+      "from": [
+       "Ironworks"
+      ]
+     },
+     "content": "The user's gym was Ironworks until the user left it and joined Tidewater gym.",
+     "attribute": null,
+     "memory_id": "9a4588ca-e8d9-498b-aed1-a08091404fb2",
+     "memory_type": "fact",
+     "memory_types": [
+      "fact"
+     ],
+     "successor_id": "a5864394-07da-437d-be84-6fce42412534",
+     "source_passage": "I left Ironworks and joined Tidewater gym.",
+     "previous_memory": "The user's gym is Ironworks.",
+     "previous_memory_id": "9a4588ca-e8d9-498b-aed1-a08091404fb2"
+    }
+   ],
+   "restated": [],
+   "conflicts": [],
+   "operations": [
+    {
+     "id": "a5864394-07da-437d-be84-6fce42412534",
+     "event": "ADD",
+     "memory": "The user's gym is Tidewater gym.",
+     "content": "The user's gym is Tidewater gym.",
+     "memory_id": "a5864394-07da-437d-be84-6fce42412534",
+     "memory_type": "fact",
+     "memory_types": [
+      "fact"
+     ],
+     "previous_memory": null,
+     "previous_memory_id": null
+    },
+    {
+     "id": "9a4588ca-e8d9-498b-aed1-a08091404fb2",
+     "event": "END",
+     "entity": {
+      "names": [],
+      "subject": "user"
+     },
+     "memory": "The user's gym was Ironworks until the user left it and joined Tidewater gym.",
+     "changed": {
+      "to": [
+       "Tidewater"
+      ],
+      "from": [
+       "Ironworks"
+      ]
+     },
+     "content": "The user's gym was Ironworks until the user left it and joined Tidewater gym.",
+     "attribute": null,
+     "memory_id": "9a4588ca-e8d9-498b-aed1-a08091404fb2",
+     "memory_type": "fact",
+     "memory_types": [
+      "fact"
+     ],
+     "successor_id": "a5864394-07da-437d-be84-6fce42412534",
+     "source_passage": "I left Ironworks and joined Tidewater gym.",
+     "previous_memory": "The user's gym is Ironworks.",
+     "previous_memory_id": "9a4588ca-e8d9-498b-aed1-a08091404fb2"
+    }
+   ],
+   "redactions": [],
+   "searchable": true,
+   "collection_id": "ca2b405e-8de7-46f7-9fee-82ebf14569ba",
+   "created_count": 1,
+   "deleted_count": 0,
+   "skipped_count": 0,
+   "updated_count": 1,
+   "may_be_outdated": [],
+   "processing_status": "completed",
+   "index_wait_outcome": "searchable",
+   "keyword_searchable": true
+  },
+  "error": null,
+  "stage_timings": {
+   "queue_ms": 5,
+   "load_ms": 2,
+   "read_ms": 2236,
+   "wait_ms": 0,
+   "plan_ms": 0,
+   "check_ms": 4337,
+   "absorb_move_ms": 1,
+   "questions_ms": 6,
+   "commit_ms": 0,
+   "total_ms": 6601,
+   "attempts": 1,
+   "replans": 0,
+   "index_ms": 37,
+   "ready_ms": 6638
+  }
+ }
+}

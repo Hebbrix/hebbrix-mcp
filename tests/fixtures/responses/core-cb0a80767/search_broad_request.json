@@ -1,0 +1,186 @@
+{
+ "captured": "2026-12-23 from a local copy of the live engine build cb0a80767 (Hebbrix Core behind API 1.4.76), synthetic data in a deleted collection",
+ "request": "POST /v1/search {query: 'Draft a one-line shop sign for my business', collection_id, user_id}",
+ "response": {
+  "results": [
+   {
+    "id": "f067df3f-a936-431a-9a5d-2a75dd3635de",
+    "collection_id": "c70edb74-80d1-466e-acdc-fde1a23f2974",
+    "user_id": "b-11c4e2",
+    "agent_id": null,
+    "run_id": null,
+    "content": "Oriel runs a pottery studio called Kiln & Clay in Bath.",
+    "memory_type": "fact",
+    "metadata": {
+     "type_source": "writer",
+     "memory_types": [
+      "fact"
+     ],
+     "date_reference": {
+      "at": "2026-12-23T07:08:02Z",
+      "day": "2026-12-23",
+      "source": "server_utc",
+      "timezone": "UTC"
+     },
+     "lineage": {
+      "is_current": true,
+      "current_memory_id": "f067df3f-a936-431a-9a5d-2a75dd3635de",
+      "superseded_by": null,
+      "valid_from": "2026-12-23T07:08:03.919257+00:00"
+     },
+     "memory_type": "fact",
+     "grounding": {
+      "status": "supported",
+      "grounded": true,
+      "mode": "soft",
+      "support_basis": "relevance_judged",
+      "judged_as": "request",
+      "revision_status": "current",
+      "contract_version": "claim-grounding-v65"
+     }
+    },
+    "importance": 0.5,
+    "access_count": 0,
+    "created_at": "2026-12-23T07:08:03.919257+00:00",
+    "updated_at": "2026-12-23T07:08:05.603746+00:00",
+    "last_accessed_at": "2026-12-23T07:08:05.603746+00:00",
+    "stated_at": "2026-12-23T07:08:02Z",
+    "valid_until": null,
+    "expires_at": null,
+    "is_current": true,
+    "state": "current",
+    "revision_status": "current",
+    "superseded_by_id": null,
+    "superseded_by": null,
+    "subject": "oriel",
+    "relation": "other",
+    "source_type": "process",
+    "source_reference": "",
+    "processing_status": "completed",
+    "searchable": true,
+    "keyword_searchable": true,
+    "conflict_status": "none",
+    "verification_claim": false,
+    "memory_id": "f067df3f-a936-431a-9a5d-2a75dd3635de",
+    "score": 0.0,
+    "relevance_score": 0.0,
+    "low_confidence": false,
+    "low_confidence_reason": null,
+    "type": "memory",
+    "current_now": true,
+    "outcome_boost": 0.0,
+    "feedback_boost": 0.0,
+    "valid_from": "2026-12-23T07:08:03.919257+00:00",
+    "valid_to": null,
+    "rank": 1,
+    "source": "hybrid_search",
+    "score_calibrated": false,
+    "normalized_score": 0.0,
+    "source_memory_id": "f067df3f-a936-431a-9a5d-2a75dd3635de",
+    "applies_to": [
+     "Kiln & Clay",
+     "Bath"
+    ],
+    "values": [],
+    "entity_match": "not_applicable",
+    "value_conflicts": [],
+    "flag_reason": null,
+    "evidence_role": "answer",
+    "freshness": "current"
+   }
+  ],
+  "total": 1,
+  "query": "Draft a one-line shop sign for my business",
+  "search_type": "hybrid",
+  "model_calls": [],
+  "provider_tokens": {
+   "calls": 0,
+   "prompt_tokens": 0,
+   "completion_tokens": 0
+  },
+  "outcome_reranking_applied": false,
+  "feedback_reranking_applied": false,
+  "cache_hit": false,
+  "ranking_fallback_applied": false,
+  "subject_binding": null,
+  "request_id": "b774aa4b32764d8fba496d3543687167",
+  "view": null,
+  "no_match": false,
+  "abstain_recommended": false,
+  "query_confidence": 0.0,
+  "confidence_reason": "calibrated_match",
+  "grounding": {
+   "applied": true,
+   "mode": "soft",
+   "contract_version": "claim-grounding-v65",
+   "status": "soft_candidate",
+   "grounded": true,
+   "answerability": "answerable",
+   "coverage_status": "judged",
+   "fallback_reason": "relevance_judged",
+   "supported_memory_ids": [
+    "f067df3f-a936-431a-9a5d-2a75dd3635de"
+   ]
+  },
+  "evidence_ids": [
+   "f067df3f-a936-431a-9a5d-2a75dd3635de"
+  ],
+  "evidence_claims": [
+   {
+    "memory_id": "f067df3f-a936-431a-9a5d-2a75dd3635de",
+    "source_memory_id": "f067df3f-a936-431a-9a5d-2a75dd3635de",
+    "status": "supported",
+    "claim_text": "Oriel runs a pottery studio called Kiln & Clay in Bath.",
+    "requested_predicate": null,
+    "requested_attribute": null,
+    "contract_version": "claim-grounding-v65"
+   }
+  ],
+  "safety_contract_version": "search-safety-v1",
+  "degraded": false,
+  "degraded_sources": [],
+  "indexing": {
+   "status": "ready",
+   "pending_memories": 0,
+   "keyword_only_memories": 0,
+   "failed_memories": 0,
+   "pending_writes": 0,
+   "capped": false,
+   "answer_risk": "none"
+  },
+  "answer_status": "answerable",
+  "answer_finality": "final",
+  "answer_freshness": "current",
+  "low_confidence_count": 0,
+  "coverage_status": "not_applicable",
+  "scores_calibrated": false,
+  "query_entities": [],
+  "answer_coverage": {
+   "checked": true,
+   "complete": true,
+   "parts": [
+    {
+     "asks": "one-line shop sign for the business",
+     "status": "supported",
+     "memory_ids": [
+      "f067df3f-a936-431a-9a5d-2a75dd3635de"
+     ],
+     "verify_live": false,
+     "beyond_limit": false
+    }
+   ],
+   "verify_live": false,
+   "recovery": {
+    "ran": false,
+    "added": 0
+   }
+  },
+  "reasoning_hint": {
+   "recommended": false,
+   "reason": null,
+   "memory_ids": []
+  },
+  "processing_time_ms": 1251.02,
+  "took_ms": 1251.02
+ }
+}

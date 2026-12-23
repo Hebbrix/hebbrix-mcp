@@ -1,0 +1,120 @@
+{
+ "captured": "2026-12-23 from a local Hebbrix Core build 524535fbb (the engine behind API 1.4.76), synthetic data in a deleted collection",
+ "request": "POST /v1/memories {messages: [user: 'My dentist is Dr. Lindqvist.'], infer: true} after 'My dentist is Dr. Abara.'; then GET /v1/memory-jobs/{job_id}",
+ "response": {
+  "job_id": "ad8ee5b4-6f6d-4139-9797-37bddb21b68f",
+  "status": "completed",
+  "outbox_event_id": null,
+  "readiness_url": null,
+  "created_at": "2026-12-23T07:31:32.781380+00:00",
+  "updated_at": "2026-12-23T07:31:39.946634+00:00",
+  "completed_at": "2026-12-23T07:31:39.946634+00:00",
+  "age_seconds": 7,
+  "attempts": 1,
+  "next_retry_at": null,
+  "phase": "completed",
+  "result": {
+   "stages": {
+    "ms": {
+     "load": 2,
+     "plan": 1,
+     "wait": 0,
+     "check": 3703,
+     "extract": 1950,
+     "questions": 6,
+     "queue_wait": 2,
+     "absorb_move": 1490
+    },
+    "rebased": 0,
+    "took_ms": 7166,
+    "attempts": 1,
+    "job_attempt": 1
+   },
+   "status": "completed",
+   "results": [
+    {
+     "id": "0f01f20c-a4c3-4499-98e9-0e6711a7b828",
+     "event": "ADD",
+     "memory": "The user's dentist is Dr. Lindqvist.",
+     "content": "The user's dentist is Dr. Lindqvist.",
+     "memory_id": "0f01f20c-a4c3-4499-98e9-0e6711a7b828",
+     "memory_type": "fact",
+     "memory_types": [
+      "fact"
+     ],
+     "previous_memory": null,
+     "previous_memory_id": null
+    }
+   ],
+   "took_ms": 7166,
+   "memories": [
+    {
+     "id": "0f01f20c-a4c3-4499-98e9-0e6711a7b828",
+     "event": "ADD",
+     "memory": "The user's dentist is Dr. Lindqvist.",
+     "content": "The user's dentist is Dr. Lindqvist.",
+     "memory_id": "0f01f20c-a4c3-4499-98e9-0e6711a7b828",
+     "memory_type": "fact",
+     "memory_types": [
+      "fact"
+     ],
+     "previous_memory": null,
+     "previous_memory_id": null
+    }
+   ],
+   "restated": [],
+   "conflicts": [],
+   "operations": [
+    {
+     "id": "0f01f20c-a4c3-4499-98e9-0e6711a7b828",
+     "event": "ADD",
+     "memory": "The user's dentist is Dr. Lindqvist.",
+     "content": "The user's dentist is Dr. Lindqvist.",
+     "memory_id": "0f01f20c-a4c3-4499-98e9-0e6711a7b828",
+     "memory_type": "fact",
+     "memory_types": [
+      "fact"
+     ],
+     "previous_memory": null,
+     "previous_memory_id": null
+    }
+   ],
+   "redactions": [],
+   "searchable": true,
+   "collection_id": "ca2b405e-8de7-46f7-9fee-82ebf14569ba",
+   "created_count": 1,
+   "deleted_count": 0,
+   "skipped_count": 0,
+   "updated_count": 0,
+   "may_be_outdated": [
+    {
+     "value": "Dr. Abara",
+     "reason": "possible_change",
+     "content": "The user's dentist is Dr. Abara.",
+     "memory_id": "c1e0d8e8-2bf5-4c73-8a07-2193697512a2",
+     "because_of": "0f01f20c-a4c3-4499-98e9-0e6711a7b828"
+    }
+   ],
+   "processing_status": "completed",
+   "index_wait_outcome": "searchable",
+   "keyword_searchable": true
+  },
+  "error": null,
+  "stage_timings": {
+   "queue_ms": 2,
+   "load_ms": 2,
+   "read_ms": 1950,
+   "wait_ms": 0,
+   "plan_ms": 1,
+   "check_ms": 3703,
+   "absorb_move_ms": 1490,
+   "questions_ms": 6,
+   "commit_ms": 0,
+   "total_ms": 7168,
+   "attempts": 1,
+   "replans": 0,
+   "index_ms": 26,
+   "ready_ms": 7194
+  }
+ }
+}
