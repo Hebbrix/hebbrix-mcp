@@ -1628,6 +1628,14 @@ def _shape_extraction_result(
         for key in ("previous_memory_id", "reason"):
             if isinstance(item.get(key), str) and item[key]:
                 memory[key] = item[key]
+        # previous_content: the text the changed memory had before, so the caller
+        # can show the change or put the old value back (0.5.23 passed only the
+        # id). The API names it previous_memory on POST /v1/memories results (the
+        # route hebbrix_remember takes) and previous_content on process events.
+        for key in ("previous_content", "previous_memory"):
+            if isinstance(item.get(key), str) and item[key]:
+                memory["previous_content"] = item[key]
+                break
         if item.get("duplicate") is True:
             memory["duplicate"] = True
         mark = item.get("may_be_outdated")
@@ -3233,6 +3241,24 @@ def _as_of_field(data: Any) -> dict[str, Any]:
     return {"as_of": as_of} if as_of is not None else {}
 
 
+def _row_is_evidence(row: dict[str, Any], score: float, min_score: float) -> bool:
+    """Whether a search row that is not flagged low-confidence counts as a result.
+
+    A row with a positive score counts when it reaches the caller's ``min_score``.
+    A row with no score (0 or less) is padding: the backend can fill a page up to
+    ``limit`` with zero-relevance rows, and an agent should not take those for
+    recall. The one exception is a row the API itself certifies
+    (``low_confidence: false``): for a broad request ("draft a bio for my
+    business") the API answers from memories a reading chose, which carry no
+    relevance score, and dropping them returned nothing for an answerable page
+    (0.5.23). Such a row has no score to hold against ``min_score``, so the
+    threshold does not remove it. An API that does not say (no ``low_confidence``
+    field) keeps the old rule."""
+    if score > 0.0:
+        return score >= min_score
+    return row.get("low_confidence") is False
+
+
 def _may_be_outdated(row: dict[str, Any]) -> Optional[list[dict[str, str]]]:
     """A current memory a later write may have made out of date (API 1.4.73:
     metadata.may_be_outdated): the value it may be out of date against and the
@@ -3487,13 +3513,11 @@ async def hebbrix_search(
             # The API row is an older version than an in-session correction. Drop
             # it from evidence and expose the replacement only as pending.
             continue
-        # Drop pure-noise padding: the backend can pad results to `limit` with
-        # zero-relevance rows, and an agent shouldn't treat those as recall.
         # Explicit low-confidence rows are never presented as ordinary MCP
         # evidence; callers can use the REST API's include_low_confidence mode
         # for retrieval diagnostics.
         _sc = i.get("score") or 0.0
-        if _sc <= 0.0 or _sc < min_score or i.get("low_confidence") is True:
+        if i.get("low_confidence") is True or not _row_is_evidence(i, _sc, min_score):
             continue
         row = {"id": rid, "content": i.get("content"), "score": _sc}
         if i.get("rank") is not None:

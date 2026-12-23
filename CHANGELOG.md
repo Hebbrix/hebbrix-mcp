@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.5.24 — 2026-12-23
+
+Works with Hebbrix API 1.4.76. Same 38 tools; every safeguard of the answer gate
+is kept.
+
+- **`hebbrix_search` no longer drops a result the API certifies.** For a broad
+  request ("draft a bio for my business") the API answers from memories it chose
+  by reading them. Such a row is certified (`low_confidence: false`) but has no
+  relevance score (`score: 0`). 0.5.23 removed every row with a score of 0 as
+  padding, so the search came back empty for a page the API had answered. A row
+  is now kept when the API certifies it, whatever its score; `min_score` still
+  removes scored rows below it. A row with no score that the API does not
+  certify is still dropped.
+- **`hebbrix_remember` shows what a change replaced.** A changed memory
+  (`UPDATE`, `END`) now carries `previous_content`, the text it had before,
+  beside `previous_memory_id`, so you can show the change or put the old value
+  back. A value the API kept beside a new one because the message did not say it
+  changed is listed as before: a `NOOP` with `may_be_outdated`
+  (`reason: possible_change`).
+
 ## 0.5.23 — 2026-12-21
 
 Released with Hebbrix API 1.4.76. Same 38 tools; every safeguard of the answer

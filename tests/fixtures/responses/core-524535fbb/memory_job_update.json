@@ -1,0 +1,172 @@
+{
+ "captured": "2026-12-23 from a local Hebbrix Core build 524535fbb (the engine behind API 1.4.76), synthetic data in a deleted collection",
+ "request": "POST /v1/memories {messages: [user: 'Actually our bookkeeper is Zofia now, not Imre.'], infer: true} after 'Our bookkeeper is Imre.'; then GET /v1/memory-jobs/{job_id}",
+ "response": {
+  "job_id": "9d07b345-f5b3-48d0-90ec-1b67f00c367a",
+  "status": "completed",
+  "outbox_event_id": null,
+  "readiness_url": null,
+  "created_at": "2026-12-23T07:31:14.853782+00:00",
+  "updated_at": "2026-12-23T07:31:18.902101+00:00",
+  "completed_at": "2026-12-23T07:31:18.902101+00:00",
+  "age_seconds": 4,
+  "attempts": 1,
+  "next_retry_at": null,
+  "phase": "completed",
+  "result": {
+   "stages": {
+    "ms": {
+     "load": 1,
+     "plan": 0,
+     "wait": 0,
+     "check": 2029,
+     "extract": 2009,
+     "questions": 3,
+     "queue_wait": 3,
+     "absorb_move": 0
+    },
+    "rebased": 0,
+    "took_ms": 4047,
+    "attempts": 1,
+    "job_attempt": 1
+   },
+   "status": "completed",
+   "results": [
+    {
+     "id": "38ad7d3f-8c75-403b-a0cd-f18b56e477f6",
+     "event": "UPDATE",
+     "entity": {
+      "names": [],
+      "subject": "user"
+     },
+     "memory": "The user's bookkeeper is Zofia now.",
+     "changed": {
+      "to": [
+       "Zofia"
+      ],
+      "from": [
+       "Imre"
+      ]
+     },
+     "content": "The user's bookkeeper is Zofia now.",
+     "attribute": null,
+     "memory_id": "38ad7d3f-8c75-403b-a0cd-f18b56e477f6",
+     "memory_type": "fact",
+     "memory_types": [
+      "fact"
+     ],
+     "source_passage": "Actually our bookkeeper is Zofia now, not Imre.",
+     "previous_memory": "The user's bookkeeper is Imre.",
+     "previous_memories": [
+      {
+       "id": "951ce975-5d93-4762-8b5a-7c77c2835e6d",
+       "content": "The user's bookkeeper is Imre."
+      }
+     ],
+     "previous_memory_id": "951ce975-5d93-4762-8b5a-7c77c2835e6d"
+    }
+   ],
+   "took_ms": 4047,
+   "memories": [
+    {
+     "id": "38ad7d3f-8c75-403b-a0cd-f18b56e477f6",
+     "event": "UPDATE",
+     "entity": {
+      "names": [],
+      "subject": "user"
+     },
+     "memory": "The user's bookkeeper is Zofia now.",
+     "changed": {
+      "to": [
+       "Zofia"
+      ],
+      "from": [
+       "Imre"
+      ]
+     },
+     "content": "The user's bookkeeper is Zofia now.",
+     "attribute": null,
+     "memory_id": "38ad7d3f-8c75-403b-a0cd-f18b56e477f6",
+     "memory_type": "fact",
+     "memory_types": [
+      "fact"
+     ],
+     "source_passage": "Actually our bookkeeper is Zofia now, not Imre.",
+     "previous_memory": "The user's bookkeeper is Imre.",
+     "previous_memories": [
+      {
+       "id": "951ce975-5d93-4762-8b5a-7c77c2835e6d",
+       "content": "The user's bookkeeper is Imre."
+      }
+     ],
+     "previous_memory_id": "951ce975-5d93-4762-8b5a-7c77c2835e6d"
+    }
+   ],
+   "restated": [],
+   "conflicts": [],
+   "operations": [
+    {
+     "id": "38ad7d3f-8c75-403b-a0cd-f18b56e477f6",
+     "event": "UPDATE",
+     "entity": {
+      "names": [],
+      "subject": "user"
+     },
+     "memory": "The user's bookkeeper is Zofia now.",
+     "changed": {
+      "to": [
+       "Zofia"
+      ],
+      "from": [
+       "Imre"
+      ]
+     },
+     "content": "The user's bookkeeper is Zofia now.",
+     "attribute": null,
+     "memory_id": "38ad7d3f-8c75-403b-a0cd-f18b56e477f6",
+     "memory_type": "fact",
+     "memory_types": [
+      "fact"
+     ],
+     "source_passage": "Actually our bookkeeper is Zofia now, not Imre.",
+     "previous_memory": "The user's bookkeeper is Imre.",
+     "previous_memories": [
+      {
+       "id": "951ce975-5d93-4762-8b5a-7c77c2835e6d",
+       "content": "The user's bookkeeper is Imre."
+      }
+     ],
+     "previous_memory_id": "951ce975-5d93-4762-8b5a-7c77c2835e6d"
+    }
+   ],
+   "redactions": [],
+   "searchable": true,
+   "collection_id": "ca2b405e-8de7-46f7-9fee-82ebf14569ba",
+   "created_count": 0,
+   "deleted_count": 0,
+   "skipped_count": 0,
+   "updated_count": 1,
+   "may_be_outdated": [],
+   "processing_status": "completed",
+   "index_wait_outcome": "searchable",
+   "keyword_searchable": true
+  },
+  "error": null,
+  "stage_timings": {
+   "queue_ms": 3,
+   "load_ms": 1,
+   "read_ms": 2009,
+   "wait_ms": 0,
+   "plan_ms": 0,
+   "check_ms": 2029,
+   "absorb_move_ms": 0,
+   "questions_ms": 3,
+   "commit_ms": 0,
+   "total_ms": 4050,
+   "attempts": 1,
+   "replans": 0,
+   "index_ms": 303,
+   "ready_ms": 4353
+  }
+ }
+}
